@@ -74,7 +74,8 @@ class ChatViewModel @Inject constructor(
     private fun answer(text: String) {
         input.stop()
         conversation.addUser(text)
-        mutableState.update { it.copy(phase = Phase.THINKING, userText = text, partial = "", level = 0f) }
+        mutableState.update { it.copy(phase = Phase.THINKING, userText = text, partial = "", level = 0f,
+            messages = conversation.snapshot()) }
         val token = generation
         job = viewModelScope.launch {
             try {
@@ -83,6 +84,7 @@ class ChatViewModel @Inject constructor(
                 conversation.addModel(reply.text)
                 mutableState.update { it.copy(
                     phase = Phase.SPEAKING, assistantText = reply.text,
+                    messages = conversation.snapshot(),
                     inputTokens = it.inputTokens + reply.inputTokens,
                     outputTokens = it.outputTokens + reply.outputTokens,
                     estimatedUsd = it.estimatedUsd + reply.inputTokens * 0.10 / 1_000_000 +
@@ -107,6 +109,7 @@ class ChatViewModel @Inject constructor(
             Phase.LISTENING -> mutableState.update { it.copy(phase = Phase.MUTED, partial = "", level = 0f) }
             else -> {
                 conversation.removePendingUser()
+                mutableState.update { it.copy(messages = conversation.snapshot()) }
                 listen()
             }
         }

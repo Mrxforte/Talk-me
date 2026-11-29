@@ -56,4 +56,5 @@
     <string name="session_duration">Suhbat davomiyligi</string>
     <string name="version">TalkMe · 2.0.2</string>
     <string name="quiet_hint">Bir marta boshlang. Erkin suhbatlashing.</string>
+    <string name="character_description">TalkMe ikki o‘lchamli suhbatdosh personaji</string>
 </resources>

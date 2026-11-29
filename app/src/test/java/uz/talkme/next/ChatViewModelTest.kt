@@ -26,8 +26,13 @@ class ChatViewModelTest {
         assertEquals(Phase.SPEAKING, vm.state.value.phase)
         assertEquals("hello", vm.state.value.userText)
         assertEquals(listOf(Turn("user", "hello"), Turn("model", "Hi! How are you?")), vm.state.value.messages)
+        output.range(4, 7); runCurrent()
+        assertEquals(4, vm.state.value.spokenStart)
+        assertEquals(7, vm.state.value.spokenEnd)
         output.complete(); runCurrent()
         assertEquals(Phase.LISTENING, vm.state.value.phase)
+        assertEquals(-1, vm.state.value.spokenStart)
+        assertEquals(-1, vm.state.value.spokenEnd)
         input.final("i like music"); runCurrent()
         assertEquals(2, client.calls)
         assertEquals(200L, vm.state.value.inputTokens)
@@ -94,6 +99,49 @@ class ChatViewModelTest {
         assertEquals(0, client.calls)
     }
 
+    @Test fun `introduce speaks welcome explanation after room entry and returns to idle`() = runTest(dispatcher) {
+        val output = Output()
+        val vm = ChatViewModel(Input(), output, Client())
+        vm.introduce("Welcome tip!")
+        advanceTimeBy(1600)
+        runCurrent()
+        assertEquals(Phase.SPEAKING, vm.state.value.phase)
+        assertFalse(vm.state.value.active)
+        output.complete()
+        runCurrent()
+        assertEquals(Phase.IDLE, vm.state.value.phase)
+    }
+
+    @Test fun `whisper pronunciation practice scores spoken word from 0 to 100 and persists in wordScores`() = runTest(dispatcher) {
+        val input = Input(); val output = Output(); val client = Client()
+        val vm = ChatViewModel(input, output, client)
+        vm.selectWordForPractice("Welcome!")
+        runCurrent()
+        assertEquals("Welcome", vm.state.value.practiceWord)
+        assertEquals(Phase.SPEAKING, vm.state.value.phase)
+        output.complete(); runCurrent()
+        assertEquals(Phase.IDLE, vm.state.value.phase)
+
+        vm.startPronunciationPractice(); runCurrent()
+        assertTrue(vm.state.value.practicingRecording)
+        assertEquals(Phase.LISTENING, vm.state.value.phase)
+
+        input.final("welcome"); runCurrent()
+        assertFalse(vm.state.value.practicingRecording)
+        assertEquals(100, vm.state.value.practiceScore)
+        assertEquals(100, vm.state.value.wordScores["welcome"])
+
+        // Partial/approximate pronunciation produces an intermediate 0..99% score
+        val approxScore = vm.recordPronunciationAttempt("together", "togeda")
+        assertTrue("Expected intermediate score between 50 and 95, got $approxScore", approxScore in 50..95)
+        assertEquals(approxScore, vm.state.value.wordScores["together"])
+
+        vm.dismissPronunciationPractice()
+        assertNull(vm.state.value.practiceWord)
+        assertEquals(100, vm.state.value.wordScores["welcome"])
+        assertEquals(approxScore, vm.state.value.wordScores["together"])
+    }
+
     private class Input : SpeechInput {
         var final: (String) -> Unit = {}
         var preparations = 0
@@ -104,8 +152,17 @@ class ChatViewModelTest {
     }
     private class Output : SpeechOutput {
         var complete: () -> Unit = {}
+        var range: (Int, Int) -> Unit = { _, _ -> }
         override suspend fun prepare() = Unit
-        override fun speak(text: String, onDone: () -> Unit, onFailure: () -> Unit) { complete = onDone }
+        override fun speak(
+            text: String,
+            onDone: () -> Unit,
+            onFailure: () -> Unit,
+            onRange: (start: Int, end: Int) -> Unit
+        ) {
+            complete = onDone
+            range = onRange
+        }
         override fun stop() = Unit
         override fun close() = Unit
     }

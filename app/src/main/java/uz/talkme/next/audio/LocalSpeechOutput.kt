@@ -67,7 +67,12 @@ class LocalSpeechOutput(context: Context) : SpeechOutput {
         }
     }
 
-    override fun speak(text: String, onDone: () -> Unit, onFailure: () -> Unit) {
+    override fun speak(
+        text: String,
+        onDone: () -> Unit,
+        onFailure: () -> Unit,
+        onRange: (start: Int, end: Int) -> Unit
+    ) {
         stop()
         if (!ready || audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             onFailure(); return
@@ -76,6 +81,13 @@ class LocalSpeechOutput(context: Context) : SpeechOutput {
         currentId = id; done = onDone; failed = onFailure
         engine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) = Unit
+            override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                handler.post {
+                    if (utteranceId != null && utteranceId == currentId) {
+                        onRange(start, end)
+                    }
+                }
+            }
             override fun onDone(utteranceId: String?) = finish(utteranceId, true)
             @Deprecated("Required callback")
             override fun onError(utteranceId: String?) = finish(utteranceId, false)

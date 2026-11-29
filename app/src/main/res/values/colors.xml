@@ -14,4 +14,11 @@
     <color name="transparent">#00000000</color>
     <color name="control_end">#603F3B</color>
     <color name="control_ripple">#26FFFFFF</color>
+    <color name="visor_dark">#0D1A23</color>
+    <color name="score_good">#5EFFD0</color>
+    <color name="score_good_bg">#335EFFD0</color>
+    <color name="score_fair">#FFD166</color>
+    <color name="score_fair_bg">#33FFD166</color>
+    <color name="score_low">#FF7B72</color>
+    <color name="score_low_bg">#33FF7B72</color>
 </resources>

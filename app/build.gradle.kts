@@ -8,12 +8,18 @@ plugins {
     id("com.google.devtools.ksp")
     id("com.google.dagger.hilt.android")
 }
+val envConfiguration = Properties().apply {
+    val envFile = rootProject.file(".env")
+    if (envFile.exists()) envFile.inputStream().use { load(it) }
+}
 val localConfiguration = Properties().apply {
     val localFile = rootProject.file("local.properties")
     if (localFile.exists()) localFile.inputStream().use { load(it) }
 }
-val developmentGeminiKey = providers.environmentVariable("GEMINI_API_KEY").orNull?.trim().orEmpty()
-    .ifBlank { localConfiguration.getProperty("GEMINI_API_KEY", "").trim() }
+val rawGeminiKey = providers.environmentVariable("GEMINI_API_KEY").orNull?.trim().orEmpty()
+    .ifBlank { envConfiguration.getProperty("GEMINI_API_KEY", "").trim().trim('"', '\'') }
+    .ifBlank { localConfiguration.getProperty("GEMINI_API_KEY", "").trim().trim('"', '\'') }
+val developmentGeminiKey = if (rawGeminiKey == "GEMINI_API_KEY_DEFAULT_VALUE") "" else rawGeminiKey
 fun javaString(value: String): String = "\"" + value.replace("\\", "\\\\")
     .replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + "\""
 android {

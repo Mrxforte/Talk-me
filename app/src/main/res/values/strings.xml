@@ -56,5 +56,14 @@
     <string name="session_duration">Suhbat davomiyligi</string>
     <string name="version">TalkMe · 2.0.2</string>
     <string name="quiet_hint">Bir marta boshlang. Erkin suhbatlashing.</string>
-    <string name="character_description">TalkMe ikki o‘lchamli suhbatdosh personaji</string>
+    <string name="character_description">TalkMe 3D suhbatdosh roboti</string>
+    <string name="welcome_explanation" translatable="false">Hello! Welcome to your English studio. Here is a quick tip to sound more natural today: instead of just saying I want, try saying I would like, or Could you tell me. Tap the microphone below whenever you are ready, and let us practice together!</string>
+    <string name="pronunciation_mode_title">Talaffuz mashqi (Whisper)</string>
+    <string name="pronunciation_tap_hint">Talaffuzni mashq qilish uchun matndagi istalgan so‘zni bosing</string>
+    <string name="pronunciation_listen_native">Tinglash</string>
+    <string name="pronunciation_practice_speak">Aytib ko‘rish</string>
+    <string name="pronunciation_listening">So‘zni talaffuz qiling…</string>
+    <string name="pronunciation_close">Yopish</string>
+    <string name="pronunciation_score_format">%1$d%%</string>
+    <string name="pronunciation_heard_format">Eshitildi: \"%1$s\" · Yaqinlik: %2$d%%</string>
 </resources>

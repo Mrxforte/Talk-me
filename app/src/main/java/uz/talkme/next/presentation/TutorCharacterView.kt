@@ -2,6 +2,8 @@ package uz.talkme.next.presentation
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -14,132 +16,148 @@ import uz.talkme.next.domain.Phase
 import kotlin.math.sin
 
 /**
- * Lightweight, fully procedural 2D tutor character.
- * No Unity, downloaded image, sprite sheet, or animation SDK is required.
- * Mouth movement follows playback state (an approximation, not phoneme lip-sync).
+ * Lightweight full-body TalkMe robot. If drawable-nodpi/talkme_robot.webp exists,
+ * renders the approved image. Otherwise renders an offline procedural fallback.
+ * Both alternatives require no Unity and no network rendering services.
  */
 class TutorCharacterView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
 ) : View(context, attrs) {
-    private val brush = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val robot: Bitmap? = runCatching {
+        val id = resources.getIdentifier("talkme_robot", "drawable", context.packageName)
+        if (id == 0) null else BitmapFactory.decodeResource(resources, id)
+    }.getOrNull()
     private var phase = Phase.IDLE
-    private var volume = 0f
-    private var tick = 0f
-    private var running = false
-    private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 4400L
+    private var level = 0f
+    private var time = 0f
+    private var visibleAnimation = false
+    private val animation = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 3300L
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
-        addUpdateListener { tick = it.animatedValue as Float; invalidate() }
+        addUpdateListener { time = it.animatedValue as Float; invalidate() }
     }
 
     fun update(next: Phase, microphoneLevel: Float) {
         phase = next
-        volume = microphoneLevel.coerceIn(0f, 1f)
+        level = microphoneLevel.coerceIn(0f, 1f)
         invalidate()
     }
-    fun animateWhileVisible(show: Boolean) {
-        running = show
-        if (show && isAttachedToWindow && ValueAnimator.areAnimatorsEnabled()) {
-            if (!animator.isStarted) animator.start()
-        } else animator.cancel()
+
+    fun animateWhileVisible(enabled: Boolean) {
+        visibleAnimation = enabled
+        if (enabled && isAttachedToWindow && ValueAnimator.areAnimatorsEnabled()) {
+            if (!animation.isStarted) animation.start()
+        } else animation.cancel()
     }
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (running) animateWhileVisible(true)
+        if (visibleAnimation) animateWhileVisible(true)
     }
     override fun onDetachedFromWindow() {
-        animator.cancel()
+        animation.cancel()
         super.onDetachedFromWindow()
     }
-    private fun fill(color: Int) { brush.color = color; brush.style = Paint.Style.FILL; brush.alpha = 255 }
-    private fun oval(c: Canvas, l: Float, t: Float, r: Float, b: Float, color: Int) {
-        fill(color); c.drawOval(l, t, r, b, brush)
-    }
-    private fun round(c: Canvas, l: Float, t: Float, r: Float, b: Float, radius: Float, color: Int) {
-        fill(color); c.drawRoundRect(l, t, r, b, radius, radius, brush)
-    }
-    private fun poly(c: Canvas, color: Int, vararg xy: Float) {
-        val path = Path().apply {
-            moveTo(xy[0], xy[1])
-            var i = 2
-            while (i < xy.size) { lineTo(xy[i], xy[i + 1]); i += 2 }
-            close()
-        }
-        fill(color); c.drawPath(path, brush)
-    }
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val w = width.toFloat()
-        val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
-        val scale = minOf(w / 420f, h / 770f)
-        canvas.save()
-        canvas.translate((w - 420f * scale) / 2f, (h - 770f * scale) / 2f)
-        canvas.scale(scale, scale)
-        val breathing = sin(tick * Math.PI * 2).toFloat() * 2.5f
-        val skin = Color.rgb(238, 183, 151)
-        val hair = Color.rgb(49, 35, 51)
-        val cream = Color.rgb(247, 241, 231)
-        val jacket = Color.rgb(118, 176, 153)
-        val shadow = Color.rgb(60, 91, 83)
-        val shoes = Color.rgb(37, 48, 58)
 
-        // Soft floor shadow and stationary background detail.
-        oval(canvas, 76f, 725f, 344f, 750f, Color.rgb(30, 48, 48))
-        canvas.save()
-        canvas.translate(0f, breathing)
-        // Legs, boots, and casual trousers.
-        round(canvas, 137f, 491f, 198f, 685f, 24f, Color.rgb(45, 62, 77))
-        round(canvas, 220f, 491f, 282f, 685f, 24f, Color.rgb(45, 62, 77))
-        round(canvas, 122f, 673f, 204f, 718f, 18f, shoes)
-        round(canvas, 216f, 673f, 301f, 718f, 18f, shoes)
-        round(canvas, 122f, 712f, 204f, 721f, 4f, cream)
-        round(canvas, 216f, 712f, 301f, 721f, 4f, cream)
-        // Jacket and arms.
-        poly(canvas, shadow, 143f, 295f, 113f, 320f, 86f, 500f, 128f, 519f, 164f, 391f)
-        poly(canvas, shadow, 275f, 295f, 305f, 320f, 334f, 500f, 292f, 519f, 257f, 391f)
-        oval(canvas, 84f, 489f, 133f, 548f, skin)
-        oval(canvas, 288f, 489f, 336f, 548f, skin)
-        round(canvas, 133f, 289f, 287f, 526f, 50f, jacket)
-        poly(canvas, cream, 180f, 298f, 239f, 298f, 210f, 377f)
-        round(canvas, 205f, 379f, 216f, 523f, 4f, shadow)
-        // Neck, long hair behind the face, ears.
-        round(canvas, 188f, 252f, 232f, 326f, 19f, skin)
-        oval(canvas, 115f, 87f, 306f, 340f, hair)
-        oval(canvas, 128f, 107f, 293f, 297f, skin)
-        oval(canvas, 117f, 194f, 145f, 234f, skin)
-        oval(canvas, 277f, 194f, 303f, 234f, skin)
-        // Hairstyle layers frame the face.
-        poly(canvas, hair, 119f, 177f, 133f, 105f, 191f, 75f, 271f, 94f, 296f, 155f,
-            259f, 145f, 221f, 121f, 175f, 153f, 127f, 193f)
-        poly(canvas, hair, 118f, 169f, 137f, 142f, 146f, 262f, 126f, 334f, 107f, 315f)
-        poly(canvas, hair, 291f, 161f, 276f, 146f, 269f, 269f, 291f, 337f, 312f, 317f)
-        // Simple expressive eyes with a natural periodic blink.
-        val blink = tick > 0.76f && tick < 0.79f
-        if (blink) {
-            round(canvas, 158f, 208f, 191f, 212f, 2f, hair)
-            round(canvas, 229f, 208f, 262f, 212f, 2f, hair)
-        } else {
-            oval(canvas, 156f, 196f, 193f, 221f, Color.WHITE)
-            oval(canvas, 227f, 196f, 264f, 221f, Color.WHITE)
-            oval(canvas, 172f, 198f, 185f, 220f, hair)
-            oval(canvas, 242f, 198f, 255f, 220f, hair)
-            oval(canvas, 175f, 200f, 179f, 205f, Color.WHITE)
-            oval(canvas, 245f, 200f, 249f, 205f, Color.WHITE)
+    private fun fill(color: Int) {
+        p.color = color; p.shader = null; p.style = Paint.Style.FILL; p.alpha = 255
+    }
+    private fun oval(c: Canvas, l: Float, t: Float, r: Float, b: Float, color: Int) {
+        fill(color); c.drawOval(l, t, r, b, p)
+    }
+    private fun rect(c: Canvas, l: Float, t: Float, r: Float, b: Float, rad: Float, color: Int) {
+        fill(color); c.drawRoundRect(l, t, r, b, rad, rad, p)
+    }
+    private fun stroke(c: Canvas, l: Float, t: Float, r: Float, b: Float, rad: Float, color: Int, width: Float) {
+        fill(color); p.style = Paint.Style.STROKE; p.strokeWidth = width
+        c.drawRoundRect(l, t, r, b, rad, rad, p); p.style = Paint.Style.FILL
+    }
+
+    override fun onDraw(c: Canvas) {
+        super.onDraw(c)
+        if (width == 0 || height == 0) return
+        val mint = Color.rgb(94, 255, 208)
+        val dark = Color.rgb(28, 39, 50)
+        val graphite = Color.rgb(48, 61, 74)
+        val silver = Color.rgb(171, 188, 201)
+        val face = Color.rgb(14, 24, 31)
+        val bob = sin(2.0 * Math.PI * time).toFloat() * 5f
+        val speakingPulse = if (phase == Phase.SPEAKING) {
+            sin(time * 23.0 * Math.PI).toFloat() * 2f
+        } else 0f
+        // Scale relative to available screen space and leave room for the microphone button.
+        val regionHeight = height * 0.90f
+        val unit = minOf(width / 410f, regionHeight / 700f)
+        c.save()
+        c.translate((width - 410f * unit) / 2f, (height - 700f * unit) / 2f - height * 0.025f)
+        c.scale(unit, unit)
+        if (robot != null) {
+            val scaleW = 370f
+            val aspect = robot.height.toFloat() / robot.width.toFloat()
+            val heightArt = minOf(scaleW * aspect, 675f)
+            val widthArt = heightArt / aspect
+            val left = (410f - widthArt) / 2f
+            val top = 5f + bob
+            p.alpha = 255
+            c.drawBitmap(robot, null, RectF(left, top, left + widthArt, top + heightArt), p)
+            // A small chest glow conveys active conversation without replacing the art.
+            if (phase == Phase.SPEAKING || phase == Phase.LISTENING) {
+                fill(mint)
+                p.alpha = if (phase == Phase.SPEAKING) 75 else (30 + level * 70).toInt()
+                c.drawCircle(205f, top + heightArt * 0.43f, 20f + speakingPulse, p)
+                p.alpha = 255
+            }
+            c.restore()
+            return
         }
-        round(canvas, 155f, 183f, 191f, 190f, 4f, hair)
-        round(canvas, 230f, 183f, 266f, 190f, 4f, hair)
-        oval(canvas, 197f, 229f, 223f, 239f, Color.rgb(218, 143, 127))
-        // Speaking animation is time-driven because Android TTS does not give phoneme timing.
-        val mouthOpen = if (phase == Phase.SPEAKING) {
-            8f + 15f * (0.5f + 0.5f * sin(tick * 19f * Math.PI).toFloat())
-        } else if (phase == Phase.LISTENING) 4f + volume * 5f else 4f
-        oval(canvas, 188f, 259f, 232f, 259f + mouthOpen, Color.rgb(143, 70, 79))
-        if (phase == Phase.SPEAKING) {
-            round(canvas, 198f, 262f, 222f, 267f, 3f, cream)
-        }
-        canvas.restore()
-        canvas.restore()
+
+        // Procedural offline fallback: same dark armor / silver / mint palette.
+        oval(c, 90f, 671f, 320f, 693f, Color.rgb(20, 49, 48))
+        c.save(); c.translate(0f, bob)
+        rect(c, 119f, 440f, 191f, 627f, 27f, dark)
+        rect(c, 219f, 440f, 291f, 627f, 27f, dark)
+        rect(c, 112f, 609f, 200f, 664f, 22f, graphite)
+        rect(c, 210f, 609f, 299f, 664f, 22f, graphite)
+        rect(c, 118f, 650f, 199f, 662f, 6f, mint)
+        rect(c, 211f, 650f, 296f, 662f, 6f, mint)
+        rect(c, 121f, 464f, 186f, 481f, 8f, silver)
+        rect(c, 224f, 464f, 289f, 481f, 8f, silver)
+        rect(c, 123f, 278f, 287f, 494f, 51f, graphite)
+        stroke(c, 124f, 279f, 286f, 492f, 51f, silver, 6f)
+        rect(c, 147f, 327f, 263f, 426f, 28f, dark)
+        rect(c, 159f, 449f, 251f, 461f, 6f, mint)
+        oval(c, 85f, 293f, 145f, 361f, silver)
+        oval(c, 265f, 293f, 325f, 361f, silver)
+        rect(c, 83f, 341f, 126f, 494f, 18f, graphite)
+        rect(c, 284f, 341f, 327f, 494f, 18f, graphite)
+        rect(c, 80f, 480f, 130f, 526f, 17f, dark)
+        rect(c, 280f, 480f, 330f, 526f, 17f, dark)
+        rect(c, 81f, 337f, 127f, 347f, 5f, mint)
+        rect(c, 283f, 337f, 329f, 347f, 5f, mint)
+        rect(c, 181f, 260f, 229f, 310f, 14f, silver)
+        rect(c, 81f, 54f, 329f, 275f, 76f, silver)
+        rect(c, 90f, 62f, 320f, 268f, 70f, graphite)
+        rect(c, 107f, 82f, 303f, 248f, 55f, face)
+        rect(c, 137f, 72f, 272f, 80f, 4f, mint)
+        oval(c, 158f, 157f, 190f, 195f, mint)
+        oval(c, 222f, 157f, 254f, 195f, mint)
+        oval(c, 168f, 165f, 180f, 189f, face)
+        oval(c, 232f, 165f, 244f, 189f, face)
+        val mouthHeight = if (phase == Phase.SPEAKING) {
+            7f + 14f * (0.5f + 0.5f * sin(time * 27.0 * Math.PI).toFloat())
+        } else 7f
+        oval(c, 191f, 209f, 219f, 209f + mouthHeight, mint)
+        oval(c, 63f, 133f, 111f, 202f, silver)
+        oval(c, 299f, 133f, 347f, 202f, silver)
+        oval(c, 70f, 143f, 105f, 191f, dark)
+        oval(c, 305f, 143f, 340f, 191f, dark)
+        rect(c, 167f, 365f, 243f, 373f, 4f, mint)
+        fill(mint)
+        p.textAlign = Paint.Align.CENTER
+        p.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+        p.textSize = 22f
+        c.drawText("TalkMe", 205f, 409f, p)
+        c.restore(); c.restore()
     }
 }

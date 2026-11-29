@@ -37,6 +37,7 @@ data class ChatState(
     val active: Boolean = false,
     val userText: String = "",
     val assistantText: String = "",
+    val messages: List<Turn> = emptyList(),
     val partial: String = "",
     val level: Float = 0f,
     val issue: Issue? = null,

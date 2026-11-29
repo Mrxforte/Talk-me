@@ -8,6 +8,9 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.TextView
+import android.graphics.Typeface
+import androidx.core.content.ContextCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -29,6 +32,8 @@ class ChatFragment : Fragment() {
     private val model: ChatViewModel by viewModels()
     private var transcriptVisible = true
     private var wasActive = false
+    private var renderedMessages: List<Turn> = emptyList()
+    private var renderedPartial: String = ""
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) start()
         else if (!granted) model.fail(Issue.PERMISSION)
@@ -102,8 +107,38 @@ class ChatFragment : Fragment() {
                 getString(R.string.api_error_details, label, diagnostic.httpCode, code)
             } ?: label
         }
-        ui.userText.text = state.partial.ifBlank { state.userText.ifBlank { getString(R.string.empty_user) } }
-        ui.assistantText.text = state.assistantText.ifBlank { getString(R.string.empty_assistant) }
+        if (renderedMessages != state.messages || renderedPartial != state.partial) {
+            renderedMessages = state.messages
+            renderedPartial = state.partial
+            val parent = ui.conversationHistory
+            parent.removeAllViews()
+            val entries = state.messages + if (state.partial.isNotBlank()) listOf(Turn("user", state.partial)) else emptyList()
+            if (entries.isEmpty()) {
+                parent.addView(TextView(requireContext()).apply {
+                    text = getString(R.string.empty_user)
+                    setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary))
+                    textSize = 16f
+                })
+            }
+            entries.forEach { entry ->
+                parent.addView(TextView(requireContext()).apply {
+                    text = getString(if (entry.role == "user") R.string.you else R.string.assistant)
+                    setTextColor(ContextCompat.getColor(requireContext(),
+                        if (entry.role == "user") R.color.text_secondary else R.color.accent))
+                    textSize = 11f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    setPadding(0, resources.getDimensionPixelSize(R.dimen.space_medium), 0, 0)
+                })
+                parent.addView(TextView(requireContext()).apply {
+                    text = entry.text
+                    setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary))
+                    textSize = 17f
+                    setTextIsSelectable(true)
+                    setPadding(0, resources.getDimensionPixelSize(R.dimen.space_small), 0, 0)
+                })
+            }
+            ui.transcriptScroll.post { _binding?.transcriptScroll?.fullScroll(View.FOCUS_DOWN) }
+        }
         val action = when {
             !state.active -> R.string.begin
             state.phase in setOf(Phase.SPEAKING, Phase.THINKING, Phase.TRANSCRIBING) -> R.string.interrupt
@@ -132,6 +167,8 @@ class ChatFragment : Fragment() {
     override fun onDestroyView() {
         binding.orb.animateWhileVisible(false)
         _binding = null
+        renderedMessages = emptyList()
+        renderedPartial = ""
         super.onDestroyView()
     }
 }

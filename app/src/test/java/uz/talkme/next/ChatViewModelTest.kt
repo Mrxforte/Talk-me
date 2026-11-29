@@ -25,6 +25,7 @@ class ChatViewModelTest {
         input.final("hello"); runCurrent()
         assertEquals(Phase.SPEAKING, vm.state.value.phase)
         assertEquals("hello", vm.state.value.userText)
+        assertEquals(listOf(Turn("user", "hello"), Turn("model", "Hi! How are you?")), vm.state.value.messages)
         output.complete(); runCurrent()
         assertEquals(Phase.LISTENING, vm.state.value.phase)
         input.final("i like music"); runCurrent()

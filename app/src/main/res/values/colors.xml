@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="background">#101419</color>
-    <color name="surface">#1C232B</color>
-    <color name="text_primary">#F3F0E9</color>
-    <color name="text_secondary">#B1BAC4</color>
-    <color name="accent">#C4E6D6</color>
-    <color name="accent_text">#10251D</color>
+    <color name="background">#0B141D</color>
+    <color name="surface">#182C35</color>
+    <color name="text_primary">#E8FFF6</color>
+    <color name="text_secondary">#A6C8C3</color>
+    <color name="accent">#5EFFD0</color>
+    <color name="accent_text">#071C18</color>
     <color name="danger">#F7A8A2</color>
     <color name="orb_edge">#287C69</color>
-    <color name="orb_center">#B6F5DE</color>
-    <color name="orb_deep">#154A3D</color>
+    <color name="orb_center">#A5FFE6</color>
+    <color name="orb_deep">#0C5446</color>
     <color name="orb_ribbon">#DEF9EC</color>
     <color name="transparent">#00000000</color>
     <color name="control_end">#603F3B</color>

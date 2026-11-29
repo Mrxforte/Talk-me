@@ -77,13 +77,28 @@ class WhisperSpeechInput(context: Context) : SpeechInput {
                         onFailure: () -> Unit): FloatArray? {
         val minimum = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(minimum > 0)
-        val recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000,
-            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum * 2, 6400))
+        val bufferBytes = maxOf(minimum * 2, 6400)
+        val sources = intArrayOf(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            MediaRecorder.AudioSource.MIC,
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION
+        )
+        var createdRecorder: AudioRecord? = null
+        for (source in sources) {
+            val candidate = runCatching {
+                AudioRecord(source, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufferBytes)
+            }.getOrNull()
+            if (candidate != null && candidate.state == AudioRecord.STATE_INITIALIZED) {
+                createdRecorder = candidate
+                break
+            }
+            candidate?.release()
+        }
+        val recorder = checkNotNull(createdRecorder) { "Unable to initialize AudioRecord" }
         var echo: AcousticEchoCanceler? = null
         var noise: NoiseSuppressor? = null
         var privacy: AudioManager.AudioRecordingCallback? = null
         try {
-            check(recorder.state == AudioRecord.STATE_INITIALIZED)
             if (AcousticEchoCanceler.isAvailable()) echo = AcousticEchoCanceler.create(recorder.audioSessionId)
             if (NoiseSuppressor.isAvailable()) noise = NoiseSuppressor.create(recorder.audioSessionId)
             recording = recorder

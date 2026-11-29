@@ -326,11 +326,18 @@ class ChatViewModel @Inject constructor(
         mutableState.update { it.copy(phase = Phase.PREPARING, partial = "", level = 0f, spokenStart = -1, spokenEnd = -1) }
         input.listen(
             onPartial = { text -> viewModelScope.launch {
-                if (generation == token && state.value.phase == Phase.LISTENING)
-                    mutableState.update { it.copy(partial = text) }
+                if (generation == token && state.value.active &&
+                    state.value.phase in setOf(Phase.PREPARING, Phase.LISTENING, Phase.TRANSCRIBING)
+                ) {
+                    mutableState.update { it.copy(phase = Phase.LISTENING, partial = text) }
+                }
             } },
             onFinal = { text -> viewModelScope.launch {
-                if (generation == token && state.value.phase in setOf(Phase.LISTENING, Phase.TRANSCRIBING)) answer(text)
+                if (generation == token && state.value.active &&
+                    state.value.phase in setOf(Phase.PREPARING, Phase.LISTENING, Phase.TRANSCRIBING)
+                ) {
+                    answer(text)
+                }
             } },
             onLevel = { level -> viewModelScope.launch {
                 if (generation == token && state.value.phase == Phase.LISTENING)

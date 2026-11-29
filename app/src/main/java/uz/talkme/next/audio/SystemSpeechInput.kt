@@ -2,6 +2,7 @@ package uz.talkme.next.audio
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -16,8 +17,10 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Android System Speech-to-Text (`SpeechRecognizer`) input for live English voice transcription
- * (`en-US`, partial + final results streamed directly to the chat UI), with automatic fallback to
- * on-device `WhisperSpeechInput` when an emulator or device lacks a system speech service.
+ * (`en-US`, partial + final results streamed directly to the chat UI).
+ * Supports standard `RecognitionService` and API 31+ on-device `SpeechRecognizer`, reuses the
+ * recognizer cleanly to avoid bind races, handles language/busy errors gracefully, and only falls back
+ * to on-device `WhisperSpeechInput` if no functioning system recognizer exists.
  */
 class SystemSpeechInput(context: Context) : SpeechInput {
     private val app = context.applicationContext
@@ -27,19 +30,27 @@ class SystemSpeechInput(context: Context) : SpeechInput {
     private val useWhisperFallback = AtomicBoolean(false)
 
     private var recognizer: SpeechRecognizer? = null
+    private var usingOnDeviceRecognizer = false
     private var latestPartialText: String = ""
-    private var retryCount: Int = 0
+    private var silentRetryCount: Int = 0
+    private var transientErrorCount: Int = 0
+    private var forceEnglishLocale: Boolean = true
 
     override suspend fun prepare() = withContext(Dispatchers.Main.immediate) {
-        val systemAvailable = runCatching {
+        val standardAvailable = runCatching {
             SpeechRecognizer.isRecognitionAvailable(app)
         }.getOrDefault(false)
+        val onDeviceAvailable = Build.VERSION.SDK_INT >= 31 && runCatching {
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(app)
+        }.getOrDefault(false)
 
-        if (!systemAvailable) {
+        if (!standardAvailable && !onDeviceAvailable) {
             useWhisperFallback.set(true)
             whisperFallback.prepare()
         } else {
             useWhisperFallback.set(false)
+            usingOnDeviceRecognizer = !standardAvailable && onDeviceAvailable
+            forceEnglishLocale = true
         }
     }
 
@@ -60,13 +71,38 @@ class SystemSpeechInput(context: Context) : SpeechInput {
         mainHandler.post {
             if (generation.get() != token) return@post
             latestPartialText = ""
-            retryCount = 0
-            startSystemListening(token, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
+            silentRetryCount = 0
+            transientErrorCount = 0
+            startSystemListening(
+                token = token,
+                recreateRecognizer = recognizer == null,
+                onPartial = onPartial,
+                onFinal = onFinal,
+                onLevel = onLevel,
+                onFailure = onFailure,
+                onReady = onReady,
+                onProcessing = onProcessing
+            )
         }
+    }
+
+    private fun createBestRecognizer(): SpeechRecognizer? {
+        if (usingOnDeviceRecognizer && Build.VERSION.SDK_INT >= 31) {
+            runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(app) }.getOrNull()?.let { return it }
+        }
+        if (runCatching { SpeechRecognizer.isRecognitionAvailable(app) }.getOrDefault(false)) {
+            runCatching { SpeechRecognizer.createSpeechRecognizer(app) }.getOrNull()?.let { return it }
+        }
+        if (Build.VERSION.SDK_INT >= 31 && runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(app) }.getOrDefault(false)) {
+            usingOnDeviceRecognizer = true
+            runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(app) }.getOrNull()?.let { return it }
+        }
+        return runCatching { SpeechRecognizer.createSpeechRecognizer(app) }.getOrNull()
     }
 
     private fun startSystemListening(
         token: Long,
+        recreateRecognizer: Boolean,
         onPartial: (String) -> Unit,
         onFinal: (String) -> Unit,
         onLevel: (Float) -> Unit,
@@ -75,23 +111,31 @@ class SystemSpeechInput(context: Context) : SpeechInput {
         onProcessing: () -> Unit
     ) {
         if (generation.get() != token) return
-        destroyRecognizerOnMain()
-
-        val sr = runCatching { SpeechRecognizer.createSpeechRecognizer(app) }.getOrNull()
-        if (sr == null) {
-            switchToWhisperFallback(token, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
-            return
+        if (recreateRecognizer || recognizer == null) {
+            destroyRecognizerOnMain()
+            val created = createBestRecognizer()
+            if (created == null) {
+                switchToWhisperFallback(token, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
+                return
+            }
+            recognizer = created
+        } else {
+            runCatching { recognizer?.cancel() }
         }
-        recognizer = sr
 
+        val sr = recognizer ?: return
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-US")
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, app.packageName)
+            if (forceEnglishLocale) {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-US")
+            }
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1100L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1200L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2400L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
         }
 
         sr.setRecognitionListener(object : RecognitionListener {
@@ -103,6 +147,8 @@ class SystemSpeechInput(context: Context) : SpeechInput {
             override fun onBeginningOfSpeech() {
                 if (generation.get() != token) return
                 latestPartialText = ""
+                silentRetryCount = 0
+                transientErrorCount = 0
             }
 
             override fun onRmsChanged(rmsdB: Float) {
@@ -140,13 +186,12 @@ class SystemSpeechInput(context: Context) : SpeechInput {
                     latestPartialText = ""
                     onFinal(finalText)
                 } else {
-                    restartListeningAfterSilence(token, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
+                    restartListeningAfterSilence(token, recreate = false, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
                 }
             }
 
             override fun onError(error: Int) {
                 if (generation.get() != token) return
-                // If we already captured partial words before silence/no-match, commit them as the user's utterance!
                 if (latestPartialText.isNotBlank() &&
                     (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
                 ) {
@@ -159,18 +204,51 @@ class SystemSpeechInput(context: Context) : SpeechInput {
                 when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH,
                     SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
-                        // User hasn't spoken yet; keep listening seamlessly instead of failing!
-                        restartListeningAfterSilence(token, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
+                        restartListeningAfterSilence(token, recreate = false, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
                     }
                     SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
-                        mainHandler.postDelayed({
-                            if (generation.get() == token) {
-                                restartListeningAfterSilence(token, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
-                            }
-                        }, 250L)
+                        if (++transientErrorCount <= 3) {
+                            mainHandler.postDelayed({
+                                if (generation.get() == token) {
+                                    startSystemListening(token, recreateRecognizer = true, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
+                                }
+                            }, 320L)
+                        } else {
+                            switchToWhisperFallback(token, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
+                        }
+                    }
+                    12, 13 -> { // ERROR_LANGUAGE_NOT_SUPPORTED / ERROR_LANGUAGE_UNAVAILABLE
+                        if (forceEnglishLocale) {
+                            forceEnglishLocale = false
+                            startSystemListening(token, recreateRecognizer = true, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
+                        } else {
+                            switchToWhisperFallback(token, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
+                        }
+                    }
+                    SpeechRecognizer.ERROR_NETWORK,
+                    SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
+                    SpeechRecognizer.ERROR_SERVER -> {
+                        if (!usingOnDeviceRecognizer && Build.VERSION.SDK_INT >= 31 &&
+                            runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(app) }.getOrDefault(false)
+                        ) {
+                            usingOnDeviceRecognizer = true
+                            startSystemListening(token, recreateRecognizer = true, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
+                        } else {
+                            switchToWhisperFallback(token, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
+                        }
+                    }
+                    SpeechRecognizer.ERROR_CLIENT -> {
+                        if (++transientErrorCount <= 1) {
+                            mainHandler.postDelayed({
+                                if (generation.get() == token) {
+                                    startSystemListening(token, recreateRecognizer = true, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
+                                }
+                            }, 220L)
+                        } else {
+                            switchToWhisperFallback(token, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
+                        }
                     }
                     else -> {
-                        // System recognizer unavailable or failed on this device/emulator -> fall back to local Whisper!
                         switchToWhisperFallback(token, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
                     }
                 }
@@ -189,6 +267,7 @@ class SystemSpeechInput(context: Context) : SpeechInput {
 
     private fun restartListeningAfterSilence(
         token: Long,
+        recreate: Boolean,
         onPartial: (String) -> Unit,
         onFinal: (String) -> Unit,
         onLevel: (Float) -> Unit,
@@ -197,15 +276,15 @@ class SystemSpeechInput(context: Context) : SpeechInput {
         onProcessing: () -> Unit
     ) {
         if (generation.get() != token) return
-        if (++retryCount > 15) {
+        if (++silentRetryCount > 30) {
             onFailure()
             return
         }
         mainHandler.postDelayed({
             if (generation.get() == token) {
-                startSystemListening(token, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
+                startSystemListening(token, recreateRecognizer = recreate, onPartial, onFinal, onLevel, onFailure, onReady, onProcessing)
             }
-        }, 180L)
+        }, 200L)
     }
 
     private fun switchToWhisperFallback(

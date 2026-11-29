@@ -37,8 +37,6 @@
         android:scrollbars="none">
         <LinearLayout android:id="@+id/conversationHistory" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center_vertical" android:orientation="vertical">
-            <TextView style="@style/Body" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:text="@string/empty_user" />
         </LinearLayout>
     </ScrollView>
 

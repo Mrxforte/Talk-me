@@ -12,19 +12,21 @@ import uz.talkme.next.domain.Phase
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
  * Full-screen 3D AI studio stage hosting the single 3D TalkMe tutor robot:
  * - **3D Robot-Styled Smart Studio Backdrop (`talkme_room`)**: Matches the robot's brushed-silver,
  *   dark-slate, and glowing mint-cyan (#2CE5B5) 3D aesthetic with a dedicated circular floor platform pad.
- * - **True Floor-Plane Grounding & 2-Bone Inverse Kinematics (`LegInverseKinematics`)**:
- *   Both boots are aligned to the exact same sole contact line (`0.97445f` of stage height),
- *   3D camera perspective pivots directly at `floorY` so 3D yaw/pitch never lifts a foot off the ground,
- *   and ambient-occlusion contact shadows hug the soles directly on the circular 3D platform pad.
- * - **Subtle Multi-Joint Idle Breathing Animation (`IdleBreathingPose`)**: Drives organic chest
- *   expansion, ribcage rise, shoulder relaxation, head pitch bob, and chest emblem luminance pulse
- *   while both arms rest naturally at the robot's sides in idle mode.
+ * - **True Floor-Plane Grounding & Knee-Flex Squat Kinematics (`LegInverseKinematics`)**:
+ *   Both boot soles stay locked flush on `floorY` while `squatCompress` compresses the legs from the
+ *   floor pivot, bending the knees cleanly during athletic squats, boxing ducks, and side-bends.
+ * - **Randomized Morning Workout, Playful Boxing & Sports Mix (`IdleRandomVariation`)**:
+ *   When idle, instead of standing still or doing plain waves, the robot smoothly mixes 6 randomized,
+ *   non-repeating combinations of morning gymnastics ("tongi badan tarbiya"), playful boxing jabs/weaves
+ *   ("boks tryuklari"), squats, runner warmups, and sports stretches across head, eyes, shoulders, torso,
+ *   hips, and arms.
  */
 class TutorCharacterView @JvmOverloads constructor(
     context: Context,
@@ -41,6 +43,30 @@ class TutorCharacterView @JvmOverloads constructor(
         val headBobYFraction: Float,
         val headPitchDeg: Float,
         val coreGlowAlpha: Int
+    )
+
+    internal data class IdleRandomVariation(
+        val behaviorId: Int,
+        val slotIndex: Int,
+        val breathDepthMultiplier: Float,
+        val bodyYawOffsetDeg: Float,
+        val torsoTiltOffsetDeg: Float,
+        val pelvisShiftXFraction: Float,
+        val squatCompress: Float,
+        val leftShoulderExtraYFraction: Float,
+        val rightShoulderExtraYFraction: Float,
+        val leftArmSwingOffsetDeg: Float,
+        val rightArmSwingOffsetDeg: Float,
+        val idleLeftArmRaiseTarget: Float,
+        val idleRightArmRaiseTarget: Float,
+        val idleLeftRaisedSwingDeg: Float,
+        val idleRightRaisedSwingDeg: Float,
+        val headYawOffsetDeg: Float,
+        val headPitchOffsetDeg: Float,
+        val headRollOffsetDeg: Float,
+        val eyeSquintAmount: Float,
+        val eyeSmileAmount: Float,
+        val extraBlinkPulse: Float
     )
 
     private data class RobotPalette(
@@ -98,18 +124,20 @@ class TutorCharacterView @JvmOverloads constructor(
     private var lastTickMs = 0L
     private var visibleAnimation = false
 
-    // Separate left and right arm raise state (0f = lowered at side, 1f = raised open-palm gesture).
+    // Separate left and right arm raise state (0f = lowered/sport swing, 1f = boxing guard / overhead stretch).
     internal var boyLeftArmRaise: Float = 0f
         private set
     internal var boyRightArmRaise: Float = 0f
         private set
 
-    // Exposed stage center, 3D rakurs yaw angle, and breathing pose for unit/Robolectric tests.
+    // Exposed stage center, 3D rakurs yaw angle, breathing pose, and workout variation for tests.
     internal var lastBoyCenterX: Float = 0f
         private set
     internal var lastBoyYawDeg: Float = 0f
         private set
     internal var lastBreathingPose: IdleBreathingPose = computeIdleBreathing(0f, Phase.IDLE)
+        private set
+    internal var lastIdleVariation: IdleRandomVariation = computeIdleRandomVariation(0f)
         private set
 
     // Exposed IK floor-anchoring coordinates for unit/Robolectric verification.
@@ -152,17 +180,26 @@ class TutorCharacterView @JvmOverloads constructor(
             smoothLevel += (targetLevel - smoothLevel) * (dt * 14f).coerceIn(0.14f, 0.50f)
 
             val walking = entranceTime < WALK_DURATION
+            val idleVar = computeIdleRandomVariation(phaseTime)
 
-            // Only raise both arms when actively SPEAKING; keep both arms lowered at the sides when idle/listening/walking.
-            val targetRaise = when {
+            // When speaking: both open-palm gesture arms raise.
+            // When idle: arms dynamically switch between lowered sport swings (0f) and boxing guard/workout raises (1f)!
+            val targetLeftRaise = when {
                 walking -> 0f
                 phase == Phase.SPEAKING -> 1f
+                phase == Phase.IDLE -> idleVar.idleLeftArmRaiseTarget
+                else -> 0f
+            }
+            val targetRightRaise = when {
+                walking -> 0f
+                phase == Phase.SPEAKING -> 1f
+                phase == Phase.IDLE -> idleVar.idleRightArmRaiseTarget
                 else -> 0f
             }
 
-            val armLerp = (dt * 9.5f).coerceIn(0.08f, 0.48f)
-            boyLeftArmRaise += (targetRaise - boyLeftArmRaise) * armLerp
-            boyRightArmRaise += (targetRaise - boyRightArmRaise) * armLerp
+            val armLerp = (dt * 11.5f).coerceIn(0.10f, 0.55f)
+            boyLeftArmRaise += (targetLeftRaise - boyLeftArmRaise) * armLerp
+            boyRightArmRaise += (targetRightRaise - boyRightArmRaise) * armLerp
 
             if (!dragging) {
                 val spring = (dt * 6.5f).coerceIn(0.04f, 0.30f)
@@ -282,7 +319,7 @@ class TutorCharacterView @JvmOverloads constructor(
                 startX = -width * 0.14f,
                 endX = padCenterX,
                 floorY = padFloorY,
-                heightFraction = 0.65f,
+                heightFraction = 0.64f,
                 leftArmRaise = boyLeftArmRaise,
                 rightArmRaise = boyRightArmRaise,
                 walkProgress = walkProgress,
@@ -331,7 +368,8 @@ class TutorCharacterView @JvmOverloads constructor(
         walkProgress: Float,
         t: Float,
         speaking: Boolean,
-        listening: Boolean
+        listening: Boolean,
+        idleYawOffsetDeg: Float
     ): Float {
         val walkTurnFactor = ((1f - walkProgress) / 0.35f).coerceIn(0f, 1f)
         val walkProfileYaw = 18f * walkTurnFactor
@@ -340,7 +378,7 @@ class TutorCharacterView @JvmOverloads constructor(
             walkProgress < 0.999f -> sin(walkProgress * Math.PI * 3.0).toFloat() * 2.5f * (1f - walkProgress)
             speaking -> sin(t * 1.15).toFloat() * 7.5f + cos(t * 0.65).toFloat() * 3.0f
             listening -> sin(t * 1.3).toFloat() * 3.5f
-            else -> sin(t * 0.75).toFloat() * 3.8f
+            else -> idleYawOffsetDeg
         }
         return (walkProfileYaw + dynamicYaw + userYaw * 20f).coerceIn(-22f, 22f)
     }
@@ -350,13 +388,14 @@ class TutorCharacterView @JvmOverloads constructor(
         t: Float,
         speaking: Boolean,
         listening: Boolean,
-        breathingPitchDeg: Float
+        breathingPitchDeg: Float,
+        idlePitchOffsetDeg: Float
     ): Float {
         val dynamicPitch = when {
             walkProgress < 0.999f -> 1.8f * (1f - walkProgress)
             speaking -> sin(t * 1.8).toFloat() * 2.6f + 1.0f
             listening -> 2.2f + breathingPitchDeg
-            else -> breathingPitchDeg
+            else -> breathingPitchDeg + idlePitchOffsetDeg
         }
         return (dynamicPitch + userPitch * 10f).coerceIn(-12f, 12f)
     }
@@ -402,9 +441,12 @@ class TutorCharacterView @JvmOverloads constructor(
         val body = palette.body ?: return
         val t = phaseTime
         val walking = walkProgress < 0.999f
+        val exercisingIdle = visibleAnimation && !walking && phase == Phase.IDLE
 
-        // Compute multi-joint subtle idle breathing pose
-        val breathing = computeIdleBreathing(t, phase)
+        // Compute multi-joint variable breathing & 6-behavior randomized morning-workout / boxing / sports combos
+        val idleVar = computeIdleRandomVariation(t)
+        lastIdleVariation = idleVar
+        val breathing = computeIdleBreathing(t, phase, if (exercisingIdle) idleVar.breathDepthMultiplier else 1.0f)
         lastBreathingPose = breathing
 
         val stageAspect = 1448f / 1086f
@@ -429,14 +471,25 @@ class TutorCharacterView @JvmOverloads constructor(
         val sinStep = sin(stepAngle.toDouble()).toFloat()
         val cosStep = cos(stepAngle.toDouble()).toFloat()
 
-        val yawDeg = computeRakursYawDeg(walkProgress, t, speaking, listening)
-        val pitchDeg = computeRakursPitchDeg(walkProgress, t, speaking, listening, breathing.headPitchDeg)
+        val yawDeg = computeRakursYawDeg(
+            walkProgress,
+            t,
+            speaking,
+            listening,
+            if (exercisingIdle) idleVar.bodyYawOffsetDeg else 0f
+        )
+        val pitchDeg = computeRakursPitchDeg(
+            walkProgress,
+            t,
+            speaking,
+            listening,
+            breathing.headPitchDeg,
+            if (exercisingIdle) idleVar.headPitchOffsetDeg else 0f
+        )
         lastBoyYawDeg = yawDeg
 
         // Exact boot sole contact line in the 1086x1448 sprite sheet:
         // Left boot bottom row is 1411/1448 = 0.97445f; right boot bottom row is 1405/1448 = 0.97030f.
-        // We set stageTop so that row 1411 sits directly on `floorY`, and offset the right leg down by +0.00415f*stageH
-        // so BOTH boot soles touch `floorY` flush with zero gap!
         val stageLeft = baseCenterX - stageW / 2f
         val stageTop = floorY - stageH * 0.97445f
         stageRect.set(stageLeft, stageTop, stageLeft + stageW, stageTop + stageH)
@@ -454,15 +507,22 @@ class TutorCharacterView @JvmOverloads constructor(
         val restRightKneeY = stageTop + stageH * 0.72169f
         val restRightAnkleX = stageLeft + stageW * 0.6243f
 
+        // Knee-flex squat compression (`0f..0.068f`) pivots legs on boot soles (`floorY`) so knees visibly bend
+        // during squats and boxing bob-and-weaves while keeping boot soles 100% locked onto `floorY`!
+        val squatCompress = if (exercisingIdle) idleVar.squatCompress else 0f
+        val squatHipDropY = squatCompress * 0.422f * stageH
+
         val pelvisShiftX = when {
             walking -> sinStep * stageW * 0.007f * strideEnv
             speaking -> sin(t * 2.4).toFloat() * stageW * (0.005f + energy * 0.004f)
-            else -> sin(t * 1.10).toFloat() * stageW * 0.003f
+            exercisingIdle -> idleVar.pelvisShiftXFraction * stageW
+            else -> 0f
         }
         val pelvisDipY = when {
             walking -> abs(cosStep) * stageH * 0.009f * strideEnv
             speaking -> (0.0015f + abs(sin(t * 3.2)).toFloat() * 0.003f) * stageH
-            else -> (0.0012f + (1f - breathing.phase01) * 0.0030f) * stageH
+            exercisingIdle -> squatHipDropY + (1f - breathing.phase01) * 0.002f * stageH
+            else -> 0f
         }
 
         val leftFootLift = if (walking) max(0f, sinStep) * stageH * 0.018f * strideEnv else 0f
@@ -506,7 +566,6 @@ class TutorCharacterView @JvmOverloads constructor(
         bitmapPaint.alpha = mutedAlpha
 
         // Apply 3D perspective camera rotation PIVOTED AT `floorY` (the soles of the boots on the platform!)
-        // Pivoting at `floorY` guarantees that 3D yaw/pitch rotations never lift either foot off the floor plane.
         canvas.save()
         apply3DPerspective(canvas, baseCenterX, floorY, yawDeg, pitchDeg * 0.28f, 0f)
 
@@ -523,15 +582,21 @@ class TutorCharacterView @JvmOverloads constructor(
             rightLiftFraction = rightFootLift / max(1f, stageH)
         )
 
-        // 2. Render seamless whole legs pivoted at their HIP sockets and anchored vertically to `leftIK.ankleY` / `rightIK.ankleY`
+        // 2. Render seamless whole legs anchored at `floorY` with squat knee compression & subtle weave lean
         val leftLegHipSwingDeg = if (walking) sinStep * 4.2f * strideEnv else 0f
         val rightLegHipSwingDeg = if (walking) -sinStep * 4.2f * strideEnv else 0f
-        // Align right boot sole (row 1405) with left boot sole (row 1411 -> +0.00415f * stageH) so both touch floorY flush.
+        val legScaleY = 1f - squatCompress
+        val legScaleX = 1f + squatCompress * 0.35f
+        val weaveLeanDeg = if (exercisingIdle) (pelvisShiftX / max(1f, stageW)) * 120f else 0f
         val rightSoleLevelOffset = stageH * 0.00415f
 
         palette.legRight?.let { legR ->
             canvas.save()
             canvas.translate(0f, (rightIK.ankleY - floorY) + rightSoleLevelOffset)
+            if (squatCompress > 0.001f || abs(weaveLeanDeg) > 0.05f) {
+                canvas.scale(legScaleX, legScaleY, restRightAnkleX, floorY)
+                canvas.rotate(weaveLeanDeg, restRightAnkleX, floorY)
+            }
             canvas.rotate(rightLegHipSwingDeg, restRightHipX, restRightHipY)
             canvas.drawBitmap(legR, null, stageRect, bitmapPaint)
             canvas.restore()
@@ -540,28 +605,37 @@ class TutorCharacterView @JvmOverloads constructor(
         palette.legLeft?.let { legL ->
             canvas.save()
             canvas.translate(0f, leftIK.ankleY - floorY)
+            if (squatCompress > 0.001f || abs(weaveLeanDeg) > 0.05f) {
+                canvas.scale(legScaleX, legScaleY, restLeftAnkleX, floorY)
+                canvas.rotate(weaveLeanDeg, restLeftAnkleX, floorY)
+            }
             canvas.rotate(leftLegHipSwingDeg, restLeftHipX, restLeftHipY)
             canvas.drawBitmap(legL, null, stageRect, bitmapPaint)
             canvas.restore()
         }
 
-        // 3. Upper Body (Torso + Both Arms + Head) attached to the IK pelvis + subtle idle breathing!
+        // 3. Upper Body (Torso + Both Arms + Head) attached flush to the compressed IK pelvis!
         val waistX = stageLeft + stageW * 0.493f
         val waistY = stageTop + stageH * 0.565f
         val walkForwardLeanDeg = if (walking) 2.0f * (1f - walkEase) + sinStep * 1.2f * strideEnv else 0f
         val idleTorsoSwayDeg = when {
             walking -> 0f
             speaking -> sin(t * 2.6).toFloat() * (1.5f + energy * 1.1f)
-            else -> sin(t * 1.05).toFloat() * 0.65f
+            exercisingIdle -> idleVar.torsoTiltOffsetDeg
+            else -> 0f
         }
         val torsoTiltDeg = walkForwardLeanDeg + idleTorsoSwayDeg
         val torsoBreathY = breathing.chestScaleY + energy * 0.006f
         val torsoBreathX = breathing.chestScaleX + energy * 0.004f
         val torsoBreathRiseY = breathing.torsoRiseYFraction * stageH
-        val shoulderShrugY = when {
+
+        // Independent Left and Right shoulder vertical movement for shoulder warmups & boxing slips!
+        val baseShoulderShrugY = when {
             speaking -> -abs(sin(t * 4.2)).toFloat() * stageH * (0.003f + energy * 0.004f)
             else -> breathing.shoulderRiseYFraction * stageH
         }
+        val leftShoulderShrugY = baseShoulderShrugY + (if (exercisingIdle) idleVar.leftShoulderExtraYFraction * stageH else 0f)
+        val rightShoulderShrugY = baseShoulderShrugY + (if (exercisingIdle) idleVar.rightShoulderExtraYFraction * stageH else 0f)
 
         canvas.save()
         canvas.translate(pelvisShiftX, pelvisDipY + torsoBreathRiseY)
@@ -574,22 +648,23 @@ class TutorCharacterView @JvmOverloads constructor(
         val rightShoulderX = stageLeft + stageW * 0.6188f
         val rightShoulderY = stageTop + stageH * 0.3674f
 
-        // 4. When right arm is lowered, draw it just behind the right edge of the torso so it never covers "TalkMe"
+        // 4. Lowered Right Arm (athletic runner swings / uppercuts / stretches) behind right edge of torso
         if (rightArmRaise < 0.5f) {
             palette.armRightDown?.let { armRDown ->
                 val downSwingDeg = when {
                     walking -> sinStep * 7.0f * strideEnv
+                    exercisingIdle -> -breathing.armBreathSwayDeg + idleVar.rightArmSwingOffsetDeg
                     else -> -breathing.armBreathSwayDeg
                 }
                 canvas.save()
-                canvas.translate(0f, shoulderShrugY)
+                canvas.translate(0f, rightShoulderShrugY)
                 canvas.rotate(downSwingDeg, rightShoulderX, rightShoulderY)
                 canvas.drawBitmap(armRDown, null, stageRect, bitmapPaint)
                 canvas.restore()
             }
         }
 
-        // 5. Torso + subtle idle breathing core glow pulse on the "TalkMe" chest emblem
+        // 5. Torso + variable workout/breathing core glow pulse on the "TalkMe" chest emblem
         canvas.drawBitmap(body, null, stageRect, bitmapPaint)
         drawBreathingCoreGlow(canvas, stageRect, breathing.coreGlowAlpha, palette.accentHex, mutedAlpha)
 
@@ -597,10 +672,11 @@ class TutorCharacterView @JvmOverloads constructor(
         if (leftArmRaise >= 0.5f && palette.armLeftGesture != null) {
             val gestureDeg = when {
                 speaking -> sin(t * 5.0 + 0.8).toFloat() * (3.2f + energy * 4.2f) + cos(t * 7.8).toFloat() * 1.5f
+                exercisingIdle -> idleVar.idleLeftRaisedSwingDeg
                 else -> -breathing.armBreathSwayDeg * 0.6f
             }
             canvas.save()
-            canvas.translate(0f, shoulderShrugY)
+            canvas.translate(0f, leftShoulderShrugY)
             canvas.rotate(gestureDeg, leftShoulderX, leftShoulderY)
             canvas.drawBitmap(palette.armLeftGesture, null, stageRect, bitmapPaint)
             canvas.restore()
@@ -608,30 +684,32 @@ class TutorCharacterView @JvmOverloads constructor(
             palette.armLeftDown?.let { armLDown ->
                 val downSwingDeg = when {
                     walking -> -sinStep * 7.0f * strideEnv
+                    exercisingIdle -> breathing.armBreathSwayDeg + idleVar.leftArmSwingOffsetDeg
                     else -> breathing.armBreathSwayDeg
                 }
                 canvas.save()
-                canvas.translate(0f, shoulderShrugY)
+                canvas.translate(0f, leftShoulderShrugY)
                 canvas.rotate(downSwingDeg, leftShoulderX, leftShoulderY)
                 canvas.drawBitmap(armLDown, null, stageRect, bitmapPaint)
                 canvas.restore()
             }
         }
 
-        // 7. Right Raised Arm (when speaking): pivoted at the exact right shoulder ball joint!
+        // 7. Right Raised Arm (speaking gesture OR boxing guard / jab / morning overhead stretch):
         if (rightArmRaise >= 0.5f && palette.armRightGesture != null) {
             val gestureDeg = when {
                 speaking -> sin(t * 5.4).toFloat() * (3.2f + energy * 4.2f) + cos(t * 8.4).toFloat() * 1.5f
+                exercisingIdle -> idleVar.idleRightRaisedSwingDeg
                 else -> breathing.armBreathSwayDeg * 0.6f
             }
             canvas.save()
-            canvas.translate(0f, shoulderShrugY)
+            canvas.translate(0f, rightShoulderShrugY)
             canvas.rotate(gestureDeg, rightShoulderX, rightShoulderY)
             canvas.drawBitmap(palette.armRightGesture, null, stageRect, bitmapPaint)
             canvas.restore()
         }
 
-        // 8. Head pivoted at the Neck joint with idle breathing bob & 3D perspective camera rotation
+        // 8. Head pivoted at the Neck joint with workout head warmups / boxer focus / curious look-around
         val neckX = stageLeft + stageW * 0.4935f
         val neckY = stageTop + stageH * 0.3163f
         val headNodY = when {
@@ -642,24 +720,28 @@ class TutorCharacterView @JvmOverloads constructor(
             when {
                 walking -> sinStep * 2.0f * strideEnv
                 speaking -> sin(t * 3.1).toFloat() * (3.8f + energy * 2.6f) + cos(t * 5.0).toFloat() * 1.5f
-                else -> sin(t * 1.15).toFloat() * 1.6f
+                exercisingIdle -> idleVar.headRollOffsetDeg
+                else -> 0f
             }
-            ).coerceIn(-9f, 9f)
+            ).coerceIn(-12f, 12f)
+        val extraHeadYaw = if (exercisingIdle) idleVar.headYawOffsetDeg else 0f
 
         canvas.save()
         canvas.translate(0f, headNodY)
-        apply3DPerspective(canvas, neckX, neckY, yawDeg * 0.32f, pitchDeg * 0.35f, headRollDeg)
+        apply3DPerspective(canvas, neckX, neckY, yawDeg * 0.32f + extraHeadYaw * 0.65f, pitchDeg * 0.35f, headRollDeg)
         canvas.drawBitmap(head, null, stageRect, bitmapPaint)
 
-        // 9. Clean facial life: lip-sync mouth + visor blink (NO double pupil overlays!)
+        // 9. Clean facial life: lip-sync mouth + expressive eye squints/smiles + natural blinks
         drawCleanFacialLife(
             canvas = canvas,
             sr = stageRect,
             t = t,
             speaking = speaking,
             energy = energy,
-            yawDeg = yawDeg,
+            yawDeg = yawDeg + extraHeadYaw,
             pitchDeg = pitchDeg,
+            idleVar = idleVar,
+            exercisingIdle = exercisingIdle,
             accentColor = palette.accentHex,
             softAccentColor = palette.softAccentHex,
             alphaScale = mutedAlpha
@@ -687,7 +769,7 @@ class TutorCharacterView @JvmOverloads constructor(
         val cy = sr.top + sh * 0.415f
         val rx = sw * 0.095f
         val ry = sh * 0.055f
-        val finalAlpha = ((glowAlpha * (alphaScale / 255f)).toInt()).coerceIn(0, 80)
+        val finalAlpha = ((glowAlpha * (alphaScale / 255f)).toInt()).coerceIn(0, 88)
         val r = Color.red(accentColor)
         val g = Color.green(accentColor)
         val b = Color.blue(accentColor)
@@ -705,7 +787,7 @@ class TutorCharacterView @JvmOverloads constructor(
 
     /**
      * Tight, realistic 3D ambient-occlusion (AO) contact shadows tucked directly under each boot sole
-     * (`floorY - 0.008f * stageH`) so the boots press down firmly onto the 3D studio platform pad with zero air gap.
+     * (`floorY - 0.0075f * stageH`) so the boots press down firmly onto the 3D studio platform pad with zero air gap.
      */
     private fun drawPlatformBootContactShadows(
         canvas: Canvas,
@@ -718,8 +800,6 @@ class TutorCharacterView @JvmOverloads constructor(
         leftLiftFraction: Float,
         rightLiftFraction: Float
     ) {
-        // Tuck the contact shadow center slightly inside the curved bottom edge of the rubber sole
-        // so there is zero gap between the boot sole and its shadow on the platform pad.
         val contactY = floorY - stageH * 0.0075f
 
         val ambientRx = stageW * 0.33f
@@ -765,7 +845,11 @@ class TutorCharacterView @JvmOverloads constructor(
     }
 
     /**
-     * Clean facial animation without any double-eye pupil overlays!
+     * Expressive facial animation without any double-eye pupil overlays:
+     * - Dynamic 3D visor specular reflection tracking head gaze & yaw/pitch.
+     * - Lip-sync mouth animation when speaking.
+     * - Boxer focus squint (`eyeSquintAmount`), joyful workout eye-smile (`eyeSmileAmount`),
+     *   and natural single/double blinks!
      */
     private fun drawCleanFacialLife(
         canvas: Canvas,
@@ -775,6 +859,8 @@ class TutorCharacterView @JvmOverloads constructor(
         energy: Float,
         yawDeg: Float,
         pitchDeg: Float,
+        idleVar: IdleRandomVariation,
+        exercisingIdle: Boolean,
         accentColor: Int,
         softAccentColor: Int,
         alphaScale: Int
@@ -783,14 +869,14 @@ class TutorCharacterView @JvmOverloads constructor(
         val sh = sr.height()
         val alphaFactor = alphaScale / 255f
 
-        // 1. Dynamic 3D Visor Specular Reflection shifting with 3D camera rakurs
-        val glareCx = sr.left + sw * (0.46f - (yawDeg / 22f) * 0.050f)
-        val glareCy = sr.top + sh * (0.145f + (pitchDeg / 12f) * 0.012f)
+        // 1. Dynamic 3D Visor Specular Reflection shifting with 3D camera rakurs & workout head turns
+        val glareCx = sr.left + sw * (0.46f - (yawDeg / 25f).coerceIn(-1.2f, 1.2f) * 0.055f)
+        val glareCy = sr.top + sh * (0.145f + (pitchDeg / 12f).coerceIn(-1.2f, 1.2f) * 0.014f)
         val glareRx = sw * 0.10f
         val glareRy = sh * 0.020f
         facePaint.style = Paint.Style.FILL
         facePaint.color = Color.WHITE
-        facePaint.alpha = (24 * alphaFactor).toInt()
+        facePaint.alpha = (25 * alphaFactor).toInt()
         canvas.save()
         canvas.rotate(-14f, glareCx, glareCy)
         ovalRect.set(glareCx - glareRx, glareCy - glareRy, glareCx + glareRx, glareCy + glareRy)
@@ -839,7 +925,6 @@ class TutorCharacterView @JvmOverloads constructor(
                 canvas.drawRoundRect(ovalRect, mouthRx * 0.65f, mouthRy * 0.85f, facePaint)
 
                 val tongueRx = mouthRx * 0.62f
-                val tongueRy = mouthRy * 0.46f
                 ovalRect.set(mx - tongueRx, my + mouthRy * 0.10f, mx + tongueRx, my + mouthRy * 1.02f)
                 facePaint.color = softAccentColor
                 facePaint.alpha = (250 * alphaFactor).toInt()
@@ -847,15 +932,27 @@ class TutorCharacterView @JvmOverloads constructor(
             }
         }
 
-        // 3. Clean Eyelid Blink (ONLY drawn when blink > 0.05f; zero pupil overlay when eyes are open!)
-        val blink = computeBlinkAmount(t)
-        if (blink > 0.05f) {
-            val leftEyeX = sr.left + sw * 0.4263f
-            val leftEyeY = sr.top + sh * 0.1968f
-            val rightEyeX = sr.left + sw * 0.6298f
-            val rightEyeY = sr.top + sh * 0.1851f
-            drawEyelid(canvas, leftEyeX, leftEyeY, sw * 0.082f, sh * 0.062f, blink, accentColor, alphaFactor)
-            drawEyelid(canvas, rightEyeX, rightEyeY, sw * 0.075f, sh * 0.058f, blink, accentColor, alphaFactor)
+        // 3. Expressive Eyelids: Natural Blinks + Boxing Squint + Workout Eye-Smile
+        val leftEyeX = sr.left + sw * 0.4263f
+        val leftEyeY = sr.top + sh * 0.1968f
+        val rightEyeX = sr.left + sw * 0.6298f
+        val rightEyeY = sr.top + sh * 0.1851f
+        val leftRx = sw * 0.082f
+        val leftRy = sh * 0.062f
+        val rightRx = sw * 0.075f
+        val rightRy = sh * 0.058f
+
+        val blink = max(computeBlinkAmount(t), if (exercisingIdle) idleVar.extraBlinkPulse else 0f).coerceIn(0f, 1f)
+        val topCover = max(blink, if (exercisingIdle) idleVar.eyeSquintAmount else 0f)
+        if (topCover > 0.04f) {
+            drawEyelid(canvas, leftEyeX, leftEyeY, leftRx, leftRy, topCover, accentColor, alphaFactor)
+            drawEyelid(canvas, rightEyeX, rightEyeY, rightRx, rightRy, topCover, accentColor, alphaFactor)
+        }
+
+        val bottomSmile = if (exercisingIdle && blink < 0.45f) idleVar.eyeSmileAmount else 0f
+        if (bottomSmile > 0.04f) {
+            drawLowerSmileLid(canvas, leftEyeX, leftEyeY, leftRx, leftRy, bottomSmile, alphaFactor)
+            drawLowerSmileLid(canvas, rightEyeX, rightEyeY, rightRx, rightRy, bottomSmile, alphaFactor)
         }
     }
 
@@ -887,6 +984,24 @@ class TutorCharacterView @JvmOverloads constructor(
             canvas.drawArc(ovalRect, 15f, 150f, false, facePaint)
             facePaint.style = Paint.Style.FILL
         }
+    }
+
+    private fun drawLowerSmileLid(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        rx: Float,
+        ry: Float,
+        smileAmount: Float,
+        alphaFactor: Float
+    ) {
+        val bottom = cy + ry * 1.12f
+        val coverHeight = ry * 1.15f * smileAmount.coerceIn(0f, 0.55f)
+        facePaint.style = Paint.Style.FILL
+        facePaint.color = visorDarkHex
+        facePaint.alpha = (245 * alphaFactor).toInt()
+        ovalRect.set(cx - rx, bottom - coverHeight, cx + rx, bottom)
+        canvas.drawRoundRect(ovalRect, rx * 0.50f, rx * 0.50f, facePaint)
     }
 
     private fun drawProceduralFallback(c: Canvas, energy: Float) {
@@ -921,13 +1036,210 @@ class TutorCharacterView @JvmOverloads constructor(
 
     companion object {
         internal const val WALK_DURATION = 2.40f
+        internal const val IDLE_SLOT_DURATION = 2.80f
 
         /**
-         * Computes a realistic, multi-joint subtle idle breathing pose (~3.4s cycle, omega = 1.85 rad/s):
-         * - Smooth asymmetric respiratory curve (natural inhalation followed by gentle exhalation).
-         * - Phase-delayed secondary motion for shoulders (`-0.35 rad` lag) and head (`-0.65 rad` lag).
+         * Randomized non-repeating workout & sports idle engine combining 6 distinct athletic behaviors
+         * ("tongi badan tarbiya", playful boxing jabs/weaves/uppercuts, squats, and sports warmups):
+         * - Behavior 0: Playful Boxing Jab-Cross Combo + Bob-and-Weave Knee Dip + Focused Boxer Squint.
+         * - Behavior 1: Morning Gymnastics Side-Bends + Asymmetric Overhead Reach & Shoulder Circles.
+         * - Behavior 2: Athletic Morning Squats (boot soles glued to floorY, knees flex smoothly) + Arm Pumps.
+         * - Behavior 3: Playful Boxing Slip-Dodge & Uppercut Cadence + Joyful Boxer Grin.
+         * - Behavior 4: Sprinter Warmup Arm-Pumps & Torso Core Twists while locking eyes onto the user.
+         * - Behavior 5: Power Balance Hold + Deep Athletic Breath + Neck Stretch Roll.
          */
-        internal fun computeIdleBreathing(timeSec: Float, phase: Phase): IdleBreathingPose {
+        internal fun computeIdleRandomVariation(timeSec: Float): IdleRandomVariation {
+            val safeT = timeSec.coerceAtLeast(0f)
+            val slotIndex = (safeT / IDLE_SLOT_DURATION).toInt()
+            val slotProgress = ((safeT % IDLE_SLOT_DURATION) / IDLE_SLOT_DURATION).coerceIn(0f, 1f)
+
+            // Non-repeating pseudo-random selection across 6 athletic/boxing/morning-workout styles
+            var behaviorId = 0
+            for (s in 0..slotIndex) {
+                val h = ((s * 97 + 23) xor (s * 43 + 11)) and 0x7FFFFFFF
+                val candidate = h % 6
+                behaviorId = if (s > 0 && candidate == behaviorId) (candidate + 1 + (h % 5)) % 6 else candidate
+            }
+
+            val seed = ((slotIndex * 131 + 59) xor (slotIndex * 53 + 17)) and 0x7FFFFFFF
+            val dir = if (seed % 2 == 0) 1f else -1f
+            val intensity = 0.85f + (seed % 36) / 100f // 0.85..1.20
+            val comboRate = if ((seed / 7) % 2 == 0) 3.0 else 4.0
+
+            // Smooth entry & exit bell curve inside each 2.8s workout drill
+            val sinEnv = sin(slotProgress * Math.PI).toFloat().coerceIn(0f, 1f)
+            val env = sinEnv.pow(0.85f) * intensity
+            val repWave2 = sin(slotProgress * 2.0 * Math.PI).toFloat()
+            val repWaveCombo = sin(slotProgress * comboRate * Math.PI).toFloat()
+            val repCosCombo = cos(slotProgress * comboRate * Math.PI).toFloat()
+
+            var breathBoost = 1.10f + sin(safeT * 0.45).toFloat() * 0.20f
+            var bodyYaw = sin(safeT * 0.72).toFloat() * 2.2f
+            var torsoTilt = 0f
+            var pelvisShiftX = 0f
+            var squatCompress = 0f
+            var leftShoulderY = 0f
+            var rightShoulderY = 0f
+            var leftArmDownDeg = 0f
+            var rightArmDownDeg = 0f
+            var leftRaiseTarget = 0f
+            var rightRaiseTarget = 0f
+            var leftRaisedSwingDeg = 0f
+            var rightRaisedSwingDeg = 0f
+            var headYaw = sin(safeT * 0.63).toFloat() * 2.5f
+            var headPitch = 0f
+            var headRoll = 0f
+            var eyeSquint = 0f
+            var eyeSmile = 0f
+            var extraBlink = 0f
+
+            when (behaviorId) {
+                0 -> {
+                    // Playful Boxing Jab-Cross Combo + Bob-and-Weave Knee Dip!
+                    squatCompress = (0.025f + abs(repCosCombo) * 0.032f) * sinEnv
+                    pelvisShiftX = dir * repWave2 * 0.015f * env
+                    torsoTilt = repWaveCombo * 4.2f * env
+                    bodyYaw = repWaveCombo * 14.5f * env
+                    leftRaiseTarget = 1f
+                    rightRaiseTarget = 1f
+                    leftRaisedSwingDeg = (-12f * repWaveCombo + 6f * repCosCombo).coerceIn(-16f, 16f)
+                    rightRaisedSwingDeg = (12f * repWaveCombo - 6f * repCosCombo).coerceIn(-16f, 16f)
+                    leftShoulderY = -max(0f, repWaveCombo) * 0.008f * env
+                    rightShoulderY = -max(0f, -repWaveCombo) * 0.008f * env
+                    headYaw = -bodyYaw * 0.45f // keep boxer eyes locked on the learner!
+                    headRoll = -repWaveCombo * 3.8f * env
+                    headPitch = 2.8f * sinEnv
+                    eyeSquint = (0.28f * sinEnv).coerceIn(0f, 0.34f)
+                    breathBoost = 1.40f
+                }
+                1 -> {
+                    // Morning Gymnastics ("Tongi Badan Tarbiya"): Alternating Side-Bends & Overhead Stretches
+                    val stretchSide = dir * repWave2
+                    torsoTilt = stretchSide * 6.5f * intensity
+                    bodyYaw = -stretchSide * 5.0f * intensity
+                    pelvisShiftX = -stretchSide * 0.010f * intensity
+                    squatCompress = abs(repWave2) * 0.022f
+                    if (stretchSide > 0f) {
+                        leftRaiseTarget = 1f
+                        rightRaiseTarget = 0f
+                        leftRaisedSwingDeg = -14f * sinEnv
+                        rightArmDownDeg = -12f * sinEnv
+                    } else {
+                        leftRaiseTarget = 0f
+                        rightRaiseTarget = 1f
+                        rightRaisedSwingDeg = 14f * sinEnv
+                        leftArmDownDeg = 12f * sinEnv
+                    }
+                    leftShoulderY = -0.007f * max(0f, stretchSide)
+                    rightShoulderY = -0.007f * max(0f, -stretchSide)
+                    headRoll = stretchSide * 5.5f
+                    headPitch = -2.5f * sinEnv
+                    eyeSmile = (0.30f * sinEnv).coerceIn(0f, 0.36f)
+                    breathBoost = 1.55f
+                }
+                2 -> {
+                    // Morning Squats ("O'tirib-turish mashqi") + Synchronized Balance Arm Swings!
+                    val squatPhase = (0.5f - 0.5f * cos(slotProgress * 4.0 * Math.PI)).toFloat() // 2 deep rhythmic squats
+                    squatCompress = (squatPhase * 0.066f * intensity).coerceIn(0f, 0.068f)
+                    leftArmDownDeg = (-15f * squatPhase * intensity).coerceIn(-17f, 17f)
+                    rightArmDownDeg = (15f * squatPhase * intensity).coerceIn(-17f, 17f)
+                    leftShoulderY = -0.0055f * squatPhase
+                    rightShoulderY = -0.0055f * squatPhase
+                    torsoTilt = sin(slotProgress * 4.0 * Math.PI).toFloat() * 1.5f
+                    headPitch = 3.2f * squatPhase
+                    eyeSmile = (0.26f * sinEnv).coerceIn(0f, 0.34f)
+                    breathBoost = 1.60f
+                    if (slotProgress in 0.46f..0.55f) {
+                        extraBlink = sin(((slotProgress - 0.46f) / 0.09f) * Math.PI).toFloat()
+                    }
+                }
+                3 -> {
+                    // Playful Boxing Slip-Dodge & Uppercut Cadence ("Boks apperkot va chap berish")
+                    val slipWave = sin(slotProgress * 3.0 * Math.PI).toFloat()
+                    pelvisShiftX = dir * slipWave * 0.017f * env
+                    squatCompress = (abs(slipWave) * 0.048f).coerceIn(0f, 0.055f)
+                    torsoTilt = -dir * slipWave * 5.5f * env
+                    bodyYaw = dir * repCosCombo * 11.5f * env
+                    // Alternating lowered uppercut swings & quick guard snaps!
+                    leftRaiseTarget = if (repWaveCombo > 0.25f) 1f else 0f
+                    rightRaiseTarget = if (repWaveCombo < -0.25f) 1f else 0f
+                    leftArmDownDeg = (repWaveCombo * 15f).coerceIn(-17f, 17f)
+                    rightArmDownDeg = (repWaveCombo * 15f).coerceIn(-17f, 17f)
+                    leftRaisedSwingDeg = (-11f * repCosCombo).coerceIn(-15f, 15f)
+                    rightRaisedSwingDeg = (11f * repCosCombo).coerceIn(-15f, 15f)
+                    headYaw = -bodyYaw * 0.40f
+                    headRoll = dir * slipWave * 6.0f
+                    eyeSmile = (0.34f * sinEnv).coerceIn(0f, 0.40f)
+                }
+                4 -> {
+                    // Sprinter Warmup Arm-Pumps & Core Torso Twists ("Sportcha yugurish mashqi")
+                    val pump = sin(slotProgress * 5.0 * Math.PI).toFloat()
+                    squatCompress = (0.018f + abs(pump) * 0.020f) * sinEnv
+                    bodyYaw = pump * 12.5f * env
+                    torsoTilt = pump * 2.8f * env
+                    leftArmDownDeg = (pump * 15.5f * intensity).coerceIn(-17f, 17f)
+                    rightArmDownDeg = (pump * 15.5f * intensity).coerceIn(-17f, 17f)
+                    leftShoulderY = -max(0f, pump) * 0.0065f
+                    rightShoulderY = -max(0f, -pump) * 0.0065f
+                    headYaw = -pump * 7.5f * env // stabilize gaze forward while shoulders twist!
+                    headRoll = -pump * 2.5f
+                    eyeSquint = (0.20f * sinEnv).coerceIn(0f, 0.26f)
+                    breathBoost = 1.45f
+                }
+                5 -> {
+                    // Neck Roll Warmup + Shoulder Circles + Confident Athletic Deep Breath
+                    val circleL = sin(slotProgress * 2.0 * Math.PI).toFloat()
+                    val circleR = sin((slotProgress * 2.0 * Math.PI) - 1.1).toFloat()
+                    leftShoulderY = -((circleL + 1f) * 0.5f) * 0.0095f * env
+                    rightShoulderY = -((circleR + 1f) * 0.5f) * 0.0095f * env
+                    leftArmDownDeg = (circleL * 9.5f * env).coerceIn(-14f, 14f)
+                    rightArmDownDeg = (-circleR * 9.5f * env).coerceIn(-14f, 14f)
+                    headRoll = dir * sin(slotProgress * 2.0 * Math.PI).toFloat() * 8.0f * intensity
+                    headYaw = dir * cos(slotProgress * 2.0 * Math.PI).toFloat() * 11.0f * intensity
+                    headPitch = -3.0f * sinEnv
+                    squatCompress = 0.015f * sinEnv
+                    breathBoost = 1.70f
+                    eyeSmile = (0.25f * sinEnv).coerceIn(0f, 0.32f)
+                    if (slotProgress in 0.28f..0.37f || slotProgress in 0.68f..0.77f) {
+                        extraBlink = 0.9f
+                    }
+                }
+            }
+
+            return IdleRandomVariation(
+                behaviorId = behaviorId,
+                slotIndex = slotIndex,
+                breathDepthMultiplier = breathBoost.coerceIn(0.85f, 1.80f),
+                bodyYawOffsetDeg = bodyYaw.coerceIn(-16f, 16f),
+                torsoTiltOffsetDeg = torsoTilt.coerceIn(-7.5f, 7.5f),
+                pelvisShiftXFraction = pelvisShiftX.coerceIn(-0.020f, 0.020f),
+                squatCompress = squatCompress.coerceIn(0f, 0.068f),
+                leftShoulderExtraYFraction = leftShoulderY.coerceIn(-0.014f, 0.004f),
+                rightShoulderExtraYFraction = rightShoulderY.coerceIn(-0.014f, 0.004f),
+                leftArmSwingOffsetDeg = leftArmDownDeg.coerceIn(-17f, 17f),
+                rightArmSwingOffsetDeg = rightArmDownDeg.coerceIn(-17f, 17f),
+                idleLeftArmRaiseTarget = leftRaiseTarget,
+                idleRightArmRaiseTarget = rightRaiseTarget,
+                idleLeftRaisedSwingDeg = leftRaisedSwingDeg.coerceIn(-16f, 16f),
+                idleRightRaisedSwingDeg = rightRaisedSwingDeg.coerceIn(-16f, 16f),
+                headYawOffsetDeg = headYaw.coerceIn(-15f, 15f),
+                headPitchOffsetDeg = headPitch.coerceIn(-6f, 6f),
+                headRollOffsetDeg = headRoll.coerceIn(-10f, 10f),
+                eyeSquintAmount = eyeSquint,
+                eyeSmileAmount = eyeSmile,
+                extraBlinkPulse = extraBlink.coerceIn(0f, 1f)
+            )
+        }
+
+        /**
+         * Computes a realistic, multi-joint subtle idle breathing pose (~3.4s primary cycle, modulated by
+         * `breathDepthMultiplier` so breathing depth varies naturally across idle workouts & rests).
+         */
+        internal fun computeIdleBreathing(
+            timeSec: Float,
+            phase: Phase,
+            breathDepthMultiplier: Float = 1.0f
+        ): IdleBreathingPose {
             val omega = 1.85
             val wt = timeSec * omega
             val rawPrimary = (0.82 * sin(wt) + 0.18 * sin(2.0 * wt - 1.1)).toFloat()
@@ -936,11 +1248,12 @@ class TutorCharacterView @JvmOverloads constructor(
             val shoulder01 = (((sin(wt - 0.35) + 1.0) * 0.5).toFloat()).coerceIn(0f, 1f)
             val headWave = sin(wt - 0.65).toFloat()
 
-            val amplitudeScale = when (phase) {
+            val baseScale = when (phase) {
                 Phase.MUTED, Phase.ERROR -> 0.45f
                 Phase.SPEAKING -> 0.70f
                 else -> 1.0f
             }
+            val amplitudeScale = baseScale * breathDepthMultiplier.coerceIn(0.75f, 1.80f)
 
             return IdleBreathingPose(
                 phase01 = primary01,
@@ -951,18 +1264,20 @@ class TutorCharacterView @JvmOverloads constructor(
                 armBreathSwayDeg = (0.4f + shoulder01 * 1.8f) * amplitudeScale,
                 headBobYFraction = -headWave * 0.0038f * amplitudeScale,
                 headPitchDeg = headWave * 1.6f * amplitudeScale,
-                coreGlowAlpha = (14 + (primary01 * 34f * amplitudeScale).toInt()).coerceIn(0, 64)
+                coreGlowAlpha = (14 + (primary01 * 34f * amplitudeScale).toInt()).coerceIn(0, 78)
             )
         }
 
         internal fun computeBlinkAmount(timeSec: Float): Float {
-            val cycle = timeSec % 3.4f
-            val primary = if (cycle in 2.65f..2.83f) {
-                sin(((cycle - 2.65f) / 0.18f) * Math.PI).toFloat()
+            val cycle = timeSec % 3.1f
+            val primary = if (cycle in 2.35f..2.52f) {
+                sin(((cycle - 2.35f) / 0.17f) * Math.PI).toFloat()
             } else 0f
-            val doubleCycle = timeSec % 9.6f
-            val secondary = if (doubleCycle in 8.80f..8.96f) {
-                sin(((doubleCycle - 8.80f) / 0.16f) * Math.PI).toFloat()
+            val doubleCycle = timeSec % 7.4f
+            val secondary = if (doubleCycle in 6.50f..6.65f) {
+                sin(((doubleCycle - 6.50f) / 0.15f) * Math.PI).toFloat()
+            } else if (doubleCycle in 6.72f..6.86f) {
+                sin(((doubleCycle - 6.72f) / 0.14f) * Math.PI).toFloat()
             } else 0f
             return max(primary, secondary).coerceIn(0f, 1f)
         }

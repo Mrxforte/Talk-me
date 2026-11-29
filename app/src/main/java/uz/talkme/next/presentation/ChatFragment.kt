@@ -209,17 +209,19 @@ class ChatFragment : Fragment() {
             onWordClick = onWordClick
         )
 
-        // Render latest user utterance with head-only avatar AND 0-100% pronunciation score indicators!
+        // Render latest user utterance (or live System STT partial transcript / listening indicator) with head-only avatar!
         val activeUserText = state.partial.ifBlank { state.userText }
-        if (activeUserText.isNotBlank()) {
+        val showListeningPlaceholder = activeUserText.isBlank() && state.active && state.phase in setOf(Phase.PREPARING, Phase.LISTENING, Phase.TRANSCRIBING)
+        if (activeUserText.isNotBlank() || showListeningPlaceholder) {
             ui.userRow.visibility = View.VISIBLE
+            val displayedUserText = if (activeUserText.isNotBlank()) activeUserText else getString(R.string.empty_user)
             ui.userText.text = formatHighlightedText(
                 context = requireContext(),
-                text = activeUserText,
+                text = displayedUserText,
                 spokenStart = -1,
                 spokenEnd = -1,
                 wordScores = state.wordScores,
-                onWordClick = onWordClick
+                onWordClick = if (activeUserText.isNotBlank()) onWordClick else null
             )
         } else {
             ui.userRow.visibility = View.GONE
@@ -227,14 +229,14 @@ class ChatFragment : Fragment() {
 
         // Render previous conversation history turns with head-only portraits AND inline 0-100% score indicators!
         val earlierTurns = if (state.messages.size > 2) state.messages.dropLast(2) else emptyList()
-        val historySignature = "${earlierTurns.size}:${state.wordScores.entries.joinToString(",") { "${it.key}=${it.value}" }}"
+        val historySignature = "${earlierTurns.size}:${state.userText}:${state.assistantText}:${state.partial}:${state.wordScores.entries.joinToString(",") { "${it.key}=${it.value}" }}"
         if (historySignature != renderedHistorySignature) {
             renderedHistorySignature = historySignature
             ui.historyTurnsContainer.removeAllViews()
             val density = resources.displayMetrics.density
-            val avatarPx = (34 * density).toInt()
+            val avatarPx = (46 * density).toInt()
             val padV = (4 * density).toInt()
-            val marginStart = (10 * density).toInt()
+            val marginStart = (12 * density).toInt()
             val primaryColor = ContextCompat.getColor(requireContext(), R.color.text_primary)
             val secondaryColor = ContextCompat.getColor(requireContext(), R.color.text_secondary)
             val clearHighlight = ContextCompat.getColor(requireContext(), R.color.transparent)
@@ -267,12 +269,25 @@ class ChatFragment : Fragment() {
                         wordScores = state.wordScores,
                         onWordClick = onWordClick
                     )
-                    textSize = 14f
+                    textSize = if (turn.role == "model") 18f else 17f
+                    setLineSpacing(4f * density, 1f)
                     setTextColor(if (turn.role == "model") primaryColor else secondaryColor)
                 }
                 row.addView(avatar)
                 row.addView(label)
                 ui.historyTurnsContainer.addView(row)
+            }
+            ui.transcriptScroll.post {
+                val b = _binding ?: return@post
+                val targetY = when {
+                    b.userRow.visibility == View.VISIBLE && state.phase in setOf(Phase.PREPARING, Phase.LISTENING, Phase.TRANSCRIBING) ->
+                        b.userRow.top
+                    earlierTurns.isEmpty() && b.userRow.visibility != View.VISIBLE ->
+                        0
+                    else ->
+                        b.assistantRow.top
+                }
+                b.transcriptScroll.smoothScrollTo(0, targetY.coerceAtLeast(0))
             }
         }
 

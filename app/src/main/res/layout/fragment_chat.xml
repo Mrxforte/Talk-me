@@ -33,7 +33,7 @@
         android:paddingStart="16dp"
         android:paddingEnd="16dp"
         android:paddingTop="2dp"
-        android:paddingBottom="14dp"
+        android:paddingBottom="10dp"
         android:background="@color/transparent">
 
         <!-- Interactive Whisper Pronunciation Practice Bar (shown only when user taps a word) -->
@@ -134,7 +134,7 @@
         <ScrollView
             android:id="@+id/transcriptScroll"
             android:layout_width="match_parent"
-            android:layout_height="96dp"
+            android:layout_height="114dp"
             android:background="@color/transparent"
             android:scrollbars="none"
             android:overScrollMode="never">
@@ -146,7 +146,47 @@
                 android:background="@color/transparent"
                 android:orientation="vertical">
 
-                <!-- Latest / Active Turn Row with Head-Only Robot Portrait (completely transparent background, crisp unblurred text) -->
+                <!-- Container for earlier conversation turns with head-only portraits (chronological top-to-bottom chat flow) -->
+                <LinearLayout
+                    android:id="@+id/historyTurnsContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/transparent"
+                    android:orientation="vertical" />
+
+                <!-- User Spoken Transcript Row with Head-Only Portrait (completely transparent background, crisp unblurred text) -->
+                <LinearLayout
+                    android:id="@+id/userRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="@color/transparent"
+                    android:paddingTop="3dp"
+                    android:paddingBottom="5dp"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/userHeadAvatar"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:src="@drawable/talkme_avatar_girl"
+                        android:scaleType="fitCenter"
+                        android:contentDescription="@string/you" />
+
+                    <TextView
+                        android:id="@+id/userText"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="12dp"
+                        android:background="@color/transparent"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="17.5sp"
+                        android:lineSpacingExtra="4dp" />
+                </LinearLayout>
+
+                <!-- Latest / Active Robot Reply Row with Head-Only Robot Portrait (completely transparent background, crisp unblurred text) -->
                 <LinearLayout
                     android:id="@+id/assistantRow"
                     android:layout_width="match_parent"
@@ -154,21 +194,21 @@
                     android:orientation="horizontal"
                     android:gravity="top"
                     android:background="@color/transparent"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="4dp">
+                    android:paddingTop="3dp"
+                    android:paddingBottom="5dp">
 
                     <ImageView
                         android:id="@+id/assistantHeadAvatar"
-                        android:layout_width="38dp"
-                        android:layout_height="38dp"
+                        android:layout_width="54dp"
+                        android:layout_height="54dp"
                         android:src="@drawable/talkme_avatar_boy"
                         android:scaleType="fitCenter"
                         android:contentDescription="@string/assistant" />
 
                     <ImageView
                         android:id="@+id/partnerHeadAvatar"
-                        android:layout_width="34dp"
-                        android:layout_height="34dp"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
                         android:layout_marginStart="-8dp"
                         android:layout_marginTop="4dp"
                         android:src="@drawable/talkme_avatar_girl"
@@ -180,7 +220,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:layout_marginStart="10dp"
+                        android:layout_marginStart="12dp"
                         android:background="@color/transparent"
                         android:orientation="vertical">
 
@@ -190,58 +230,18 @@
                             android:layout_height="wrap_content"
                             android:background="@color/transparent"
                             android:textColor="@color/text_primary"
-                            android:textSize="15.5sp"
-                            android:lineSpacingExtra="3dp"
+                            android:textSize="19sp"
+                            android:lineSpacingExtra="4dp"
                             android:text="@string/empty_assistant" />
                     </LinearLayout>
                 </LinearLayout>
-
-                <!-- User Spoken Transcript Row with Head-Only Portrait (completely transparent background, crisp unblurred text) -->
-                <LinearLayout
-                    android:id="@+id/userRow"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="top"
-                    android:background="@color/transparent"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="4dp"
-                    android:visibility="gone">
-
-                    <ImageView
-                        android:id="@+id/userHeadAvatar"
-                        android:layout_width="34dp"
-                        android:layout_height="34dp"
-                        android:src="@drawable/talkme_avatar_girl"
-                        android:scaleType="fitCenter"
-                        android:contentDescription="@string/you" />
-
-                    <TextView
-                        android:id="@+id/userText"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginStart="10dp"
-                        android:background="@color/transparent"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="14.5sp"
-                        android:lineSpacingExtra="3dp" />
-                </LinearLayout>
-
-                <!-- Container for earlier conversation turns with head-only portraits -->
-                <LinearLayout
-                    android:id="@+id/historyTurnsContainer"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@color/transparent"
-                    android:orientation="vertical" />
             </LinearLayout>
         </ScrollView>
 
         <ImageButton
             android:id="@+id/micButton"
-            android:layout_width="82dp"
-            android:layout_height="82dp"
+            android:layout_width="74dp"
+            android:layout_height="74dp"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="4dp"
             android:padding="0dp"

@@ -129,6 +129,44 @@ class VoiceScreenLayoutTest {
         assertTrue("Core emblem glow should pulse brighter on inhalation", inhalePose.coreGlowAlpha > exhalePose.coreGlowAlpha)
         assertNotEquals("Arms should subtly sway with breathing", inhalePose.armBreathSwayDeg, exhalePose.armBreathSwayDeg, 0.01f)
 
+        assertTrue("Expected readable enlarged assistant text size (>=18sp)", assistantText.textSize >= 18f * density)
+
+        // Verify 6-behavior randomized morning workout, playful boxing & sports idle combinations
+        val idleSlots = (0..5).map { slot ->
+            uz.talkme.next.presentation.TutorCharacterView.computeIdleRandomVariation(slot * 2.80f + 1.40f)
+        }
+        for (i in 0 until idleSlots.size - 1) {
+            assertNotEquals(
+                "Consecutive idle workout slots must not repeat the same behaviorId",
+                idleSlots[i].behaviorId,
+                idleSlots[i + 1].behaviorId
+            )
+        }
+        assertTrue(
+            "Expected boxing or squat knee compression during randomized athletic idle combos",
+            idleSlots.any { it.squatCompress > 0.02f }
+        )
+        assertTrue(
+            "Expected varied torso/head yaw across boxing & sports idle combos",
+            idleSlots.map { it.bodyYawOffsetDeg }.maxOrNull()!! - idleSlots.map { it.bodyYawOffsetDeg }.minOrNull()!! > 8.0f
+        )
+        assertTrue(
+            "Expected varied arm swings across morning workout & sports combos",
+            idleSlots.any { kotlin.math.abs(it.leftArmSwingOffsetDeg - it.rightArmSwingOffsetDeg) > 1.0f || kotlin.math.abs(it.leftArmSwingOffsetDeg) > 5.0f }
+        )
+        assertTrue(
+            "Expected varied eye squint or smile expressions during athletic idle behaviors",
+            idleSlots.any { it.eyeSquintAmount > 0.05f || it.eyeSmileAmount > 0.05f }
+        )
+
+        // Verify LocalTutorClient provides immediate context-aware English replies without Gemini thinking mode
+        val localTutor = uz.talkme.next.data.LocalTutorClient()
+        assertTrue(localTutor.isConfigured)
+        val greetingReply = kotlinx.coroutines.runBlocking {
+            localTutor.reply("local", listOf(uz.talkme.next.domain.Turn("user", "Hello, my name is Azamat")))
+        }
+        assertTrue("Expected reply to acknowledge user's name", greetingReply.text.contains("Azamat"))
+
         character.update(uz.talkme.next.domain.Phase.SPEAKING, 0.7f)
         root.draw(Canvas(testBitmap))
         assertEquals(character.lastFloorPlaneY, character.lastLeftFootWorldY, 0.5f)

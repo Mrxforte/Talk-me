@@ -107,6 +107,9 @@ object NativeTutorMotionProfiles {
             rightWristDeg = if (gesture == TutorEverydayGesture.HAIR_TUCK) 13f * envelope else 0f,
             torsoLeanDeg = if (gesture == TutorEverydayGesture.YOGA_SIDE) 7f * envelope else base.torsoLeanDeg * scale,
             leftKneeDeg = if (gesture == TutorEverydayGesture.BALANCE) 9f * envelope else 0f,
+            rightKneeDeg = if (gesture == TutorEverydayGesture.BALANCE) 4f * envelope else 0f,
+            leftAnkleDeg = if (gesture == TutorEverydayGesture.BALANCE) -2.25f * envelope else 0f,
+            rightAnkleDeg = if (gesture == TutorEverydayGesture.BALANCE) -1f * envelope else 0f,
             headRollDeg = base.headRollDeg * scale
         )
     }

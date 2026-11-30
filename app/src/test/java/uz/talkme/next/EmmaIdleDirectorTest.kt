@@ -20,9 +20,9 @@ class EmmaIdleDirectorTest {
 
     @Test fun yogaAppearsDuringLongWaitButNotContinuously() {
         assertEquals(EmmaIdleAction.YOGA_SIDE, EmmaIdleDirector.select(90f, 17L))
-        assertEquals(EmmaIdleAction.BALANCE, EmmaIdleDirector.select(95.4f, 18L))
-        assertEquals(EmmaIdleAction.GENTLE_SQUAT, EmmaIdleDirector.select(100.8f, 19L))
-        assertEquals(EmmaIdleAction.HAIR_STROKE, EmmaIdleDirector.select(106.2f, 20L))
+        assertEquals(EmmaIdleAction.BALANCE, EmmaIdleDirector.select(96f, 18L))
+        assertEquals(EmmaIdleAction.GENTLE_SQUAT, EmmaIdleDirector.select(102f, 19L))
+        assertEquals(EmmaIdleAction.HAIR_STROKE, EmmaIdleDirector.select(108f, 20L))
     }
 
     @Test fun speechOverridesIdleYogaAndControlsJaw() {

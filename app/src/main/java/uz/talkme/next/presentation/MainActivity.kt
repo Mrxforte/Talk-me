@@ -8,7 +8,7 @@ import androidx.fragment.app.FragmentActivity
 import dagger.hilt.android.AndroidEntryPoint
 import uz.talkme.next.databinding.ActivityMainBinding
 
-/** The single Activity hosts one voice-conversation destination. */
+/** Single-Activity host for the learning XML flow and the preserved full-screen AI Tutor. */
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

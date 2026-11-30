@@ -191,13 +191,16 @@
   // These are procedural variations, not 100 motion-captured animations.
   var motionFamilies = ['breathe','look','hair_fix','head_touch','stretch',
     'yoga_side','shoulder_roll','thoughtful','balance','warmup'];
-  var lastMotionIndex = -1;
+  var lastMotionIndex = -1, lastMotionSlot = null, cachedVariation = null;
   function motionVariant(slot) {
+    var slotKey=avatarId+':'+slot;
+    if (slotKey === lastMotionSlot) return cachedVariation;
     // Coprime stride visits all 100 variations without an immediate duplicate.
     var index = (slot * 37 + avatarId.length * 13) % 100;
     if (index === lastMotionIndex) index = (index + 1) % 100;
     lastMotionIndex = index;
-    return {
+    lastMotionSlot=slotKey;
+    cachedVariation={
       index:index, family:motionFamilies[index % 10],
       amplitude:0.65 + (Math.floor(index / 10) % 5) * 0.11,
       side:(Math.floor(index / 10) % 2 ? 1 : -1),
@@ -205,6 +208,7 @@
       wrist:((index * 7) % 13 - 6) * 0.7,
       knee:((index * 11) % 7) * 0.004
     };
+    return cachedVariation;
   }
   var startTime = performance.now(), lastFrame=0;
   function ease(a,b,k){return a+(b-a)*k;}

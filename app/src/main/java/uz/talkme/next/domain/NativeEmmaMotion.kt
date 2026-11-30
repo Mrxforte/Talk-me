@@ -36,6 +36,39 @@ data class NativeEmmaPose(
 
 enum class NativeEmmaPhase { IDLE, SPEAKING, LISTENING }
 
+enum class EmmaIdleAction {
+    BREATHE, LOOK_AROUND, HAIR_STROKE, THINK, SHOULDER_STRETCH,
+    YOGA_SIDE, WRIST_STRETCH, HEAD_TOUCH, BALANCE, GENTLE_SQUAT
+}
+
+/**
+ * Brief waits use subtle daily gestures. Yoga is only permitted after 90
+ * uninterrupted idle seconds and is interleaved with ordinary poses.
+ * The calling screen resets idleSeconds to zero on speech/listening.
+ */
+object EmmaIdleDirector {
+    const val YOGA_AFTER_SECONDS = 90f
+
+    fun select(idleSeconds: Float, slot: Long, personaSeed: Int = 0): EmmaIdleAction {
+        val safe = idleSeconds.coerceAtLeast(0f)
+        val seed = Math.floorMod(personaSeed, 10)
+        if (safe < YOGA_AFTER_SECONDS) {
+            val everyday = arrayOf(
+                EmmaIdleAction.BREATHE, EmmaIdleAction.LOOK_AROUND,
+                EmmaIdleAction.HAIR_STROKE, EmmaIdleAction.THINK,
+                EmmaIdleAction.SHOULDER_STRETCH, EmmaIdleAction.WRIST_STRETCH,
+                EmmaIdleAction.HEAD_TOUCH
+            )
+            return everyday[Math.floorMod(slot + seed.toLong(), everyday.size.toLong()).toInt()]
+        }
+        val longWaitSlot = ((safe - YOGA_AFTER_SECONDS) / 5.4f).toLong()
+        if (longWaitSlot % 4L == 0L) return EmmaIdleAction.YOGA_SIDE
+        if (longWaitSlot % 4L == 1L) return EmmaIdleAction.BALANCE
+        if (longWaitSlot % 4L == 2L) return EmmaIdleAction.GENTLE_SQUAT
+        return EmmaIdleAction.HAIR_STROKE
+    }
+}
+
 /**
  * Ten authored motion families, ten distinct phase/amplitude/side variants each.
  * These are 100 procedural variations, not motion captured clips.
@@ -55,7 +88,8 @@ object NativeEmmaMotion {
 
     /** Deterministic function; calling it twice with identical arguments gives identical poses. */
     fun frame(seconds: Float, phase: NativeEmmaPhase, soundLevel: Float = 0f,
-              personaSeed: Int = 0, senior: Boolean = false): NativeEmmaPose {
+              personaSeed: Int = 0, senior: Boolean = false,
+              idleSeconds: Float = seconds): NativeEmmaPose {
         val time = seconds.coerceAtLeast(0f)
         val slot = (time / SLOT_SECONDS).toLong()
         val id = gestureFor(slot, personaSeed)
@@ -71,7 +105,8 @@ object NativeEmmaMotion {
         val speech = if (phase == NativeEmmaPhase.SPEAKING)
             (0.25f + clamp(soundLevel, 0f, 1f) * .75f) else 0f
         val listening = phase == NativeEmmaPhase.LISTENING
-        val family = id % 10
+        val action = EmmaIdleDirector.select(idleSeconds, slot, personaSeed)
+        val family = action.ordinal
         var left = 0f; var right = 0f; var leftElbow = 0f; var rightElbow = 0f
         var kneeL = 0f; var kneeR = 0f; var torso = breath; var wristL = 0f
         var wristR = 0f; var head = 0f
@@ -82,7 +117,7 @@ object NativeEmmaMotion {
                 2 -> { right = -63f * idle; rightElbow = 42f * idle; wristR = 10f * idle } // hair
                 3 -> { left = -56f * idle; leftElbow = 55f * idle } // thoughtful
                 4 -> { left = 15f * idle; right = -16f * idle; torso = 5f * idle }
-                5 -> { left = -18f * idle; right = 18f * idle; torso = side * 7f * idle }
+                5 -> { left = -29f * idle; right = 24f * idle; torso = side * 8f * idle; kneeL = 5f * idle; kneeR = 5f * idle } // yoga
                 6 -> { left = 12f * idle; right = -12f * idle; wristL = 8f * idle }
                 7 -> { head = -8f * idle; rightElbow = 28f * idle }
                 8 -> { kneeL = 13f * idle; kneeR = 6f * idle; torso = side * 2f * idle }

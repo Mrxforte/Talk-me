@@ -53,6 +53,8 @@ object EmmaIdleDirector {
         val safe = idleSeconds.coerceAtLeast(0f)
         val seed = Math.floorMod(personaSeed, 10)
         if (safe < YOGA_AFTER_SECONDS) {
+            // First idle slot deliberately prioritizes the approved hair-stroking pose.
+            if (slot == 0L && safe < 5.4f) return EmmaIdleAction.HAIR_STROKE
             val everyday = arrayOf(
                 EmmaIdleAction.BREATHE, EmmaIdleAction.LOOK_AROUND,
                 EmmaIdleAction.HAIR_STROKE, EmmaIdleAction.THINK,

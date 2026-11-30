@@ -13,9 +13,16 @@
     <TextView android:id="@+id/flowSubtitle" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:textSize="15sp"
         android:paddingBottom="8dp" android:textColor="@color/text_secondary"/>
-    <WebView android:id="@+id/tutorWebPreview" android:layout_width="match_parent"
-        android:layout_height="0dp" android:layout_weight="1"
-        android:contentDescription="Animated full body AI Tutor design preview"/>
+    <FrameLayout android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1">
+        <uz.talkme.next.presentation.TutorCharacterView
+            android:id="@+id/tutorOriginalRobotPreview"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:visibility="gone" android:contentDescription="Original TalkMe robot preview"/>
+        <WebView android:id="@+id/tutorWebPreview" android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="Animated full body AI Tutor design preview"/>
+    </FrameLayout>
     <TextView android:id="@+id/tutorPreviewStatus" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:gravity="center"
         android:textSize="12sp" android:padding="10dp" android:textColor="@color/text_secondary"/>

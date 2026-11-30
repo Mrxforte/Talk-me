@@ -304,12 +304,19 @@ class LearningFlowFragment : Fragment() {
                 screenView.findViewById<TextView>(R.id.tutorPreviewStatus)?.text =
                     if (avatar.isOriginal) "Original TalkMe robot · existing AI chat preserved"
                     else "Animated 2.5D design preview · AI chat integration pending"
+                screenView.findViewById<TutorCharacterView>(R.id.tutorOriginalRobotPreview)?.apply {
+                    visibility = if (avatar.isOriginal) View.VISIBLE else View.GONE
+                    animateWhileVisible(avatar.isOriginal)
+                }
                 screenView.findViewById<WebView>(R.id.tutorWebPreview)?.apply {
-                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                    settings.javaScriptEnabled = false
-                    settings.allowFileAccess = true
-                    settings.domStorageEnabled = false
-                    loadUrl("file:///android_asset/tutors/" + avatar.id + ".svg")
+                    visibility = if (avatar.isOriginal) View.GONE else View.VISIBLE
+                    if (!avatar.isOriginal) {
+                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        settings.javaScriptEnabled = false
+                        settings.allowFileAccess = true
+                        settings.domStorageEnabled = false
+                        loadUrl("file:///android_asset/tutors/" + avatar.id + ".svg")
+                    }
                 }
                 primary.text = "Ustozni tanlash"
                 primary.setOnClickListener {

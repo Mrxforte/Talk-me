@@ -118,13 +118,21 @@ class LearningFlowFragment : Fragment() {
     }
 
     private fun show(name: String) {
-        screen = name
         val parent = view as? ViewGroup ?: return
-        val replacement = layoutInflater.inflate(layoutFor(screen), parent, false)
+        val replacement = layoutInflater.inflate(layoutFor(name), parent, false)
         val index = parent.indexOfChild(screenView)
         if (index < 0) return
+        // WebView and animator resources must be released when changing XML screens.
+        screenView.findViewById<WebView>(R.id.tutorGallery)?.apply {
+            stopLoading()
+            destroy()
+        }
+        screenView.findViewById<TutorAvatarStage>(R.id.tutorAvatarPreview)?.release()
+        screenView.findViewById<TutorCharacterView>(R.id.tutorOriginalRobotPreview)
+            ?.animateWhileVisible(false)
         parent.removeViewAt(index)
         parent.addView(replacement, index)
+        screen = name
         screenView = replacement
         populate()
     }
@@ -278,9 +286,9 @@ class LearningFlowFragment : Fragment() {
                 title.text = "Hello! Welcome back"
                 subtitle.text = "Learn \u00b7 $level   |   ${languageOptions.find { it.first == targetCode }?.second ?: targetCode}"
                 screenView.findViewById<TextView>(R.id.flowLevelBadge)?.text = "$level  ·  LEVEL"
-                option("🤖  AI Tutor", "Talk with your existing full-screen robot") { launchSelectedTutor() }
+                option("🤖  AI Tutor", "Full-screen speaking · $tutor") { launchSelectedTutor() }
                 option("🎭  Role Play", "Airport, café, hotel, shopping and work") { show("roleplay") }
-                option("✨  Choose Character", "Default: original TalkMe Robot") { show("characters") }
+                option("✨  Choose Character", "Selected tutor: $tutor") { show("characters") }
                 option("📚  Lessons", "Reading → Listening → Speaking → Writing") { show("lessons") }
                 option("🔤  Vocabulary", "Words and useful phrases") { show("vocabulary") }
                 option("📈  Progress", "Your learning milestones") { show("progress") }
@@ -400,14 +408,14 @@ class LearningFlowFragment : Fragment() {
             }
             "speaking_handoff" -> {
                 title.text = "Speaking · $scenario"
-                option("Full-screen TalkMe Robot", "Original 3D robot, transcript and one microphone") {
+                option("Full-screen AI Tutor", "$tutor · transcript and one microphone") {
                     launchSelectedTutor()
                 }
                 option("I've finished speaking", "Continue to writing after your conversation") {
                     spokeCompleted = true
                     advance()
                 }
-                primary.text = "Open the robot"
+                primary.text = "Open selected tutor"
                 primary.setOnClickListener { launchSelectedTutor() }
             }
             "writing" -> {

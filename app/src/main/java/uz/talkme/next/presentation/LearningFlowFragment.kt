@@ -1,18 +1,13 @@
 package uz.talkme.next.presentation
 
 import android.content.Context
-import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
+import android.view.LayoutInflater
 import android.widget.EditText
-import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
@@ -60,18 +55,11 @@ class LearningFlowFragment : Fragment() {
         super.onSaveInstanceState(outState)
     }
 
-    override fun onCreateView(inflater: android.view.LayoutInflater, container: ViewGroup?, state: Bundle?): View {
-        val scroll = ScrollView(requireContext()).apply {
-            isFillViewport = true
-            setBackgroundColor(color(R.color.background))
-        }
-        root = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(38), dp(22), dp(24))
-        }
-        scroll.addView(root)
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View {
+        val view = inflater.inflate(R.layout.fragment_learning_flow, container, false)
+        root = view.findViewById(R.id.learningContent)
         render()
-        return scroll
+        return view
     }
 
     private fun color(id: Int) = ContextCompat.getColor(requireContext(), id)
@@ -97,41 +85,25 @@ class LearningFlowFragment : Fragment() {
     private fun gap(height: Int) {
         root.addView(View(requireContext()), LinearLayout.LayoutParams(1, dp(height)))
     }
-    private fun panel(): LinearLayout = LinearLayout(requireContext()).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(16), dp(13), dp(16), dp(13))
-        background = GradientDrawable().apply {
-            setColor(color(R.color.surface))
-            cornerRadius = dp(18).toFloat()
-        }
-        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
-    }
     private fun option(title: String, description: String = "", selected: Boolean = false, action: () -> Unit) {
-        val item = panel()
-        val titleView = label((if (selected) "✓  " else "") + title, 17f, bold = selected)
-        if (selected) titleView.setTextColor(color(R.color.accent))
-        item.addView(titleView)
-        if (description.isNotEmpty()) item.addView(label(description, 13f, muted = true))
-        item.minimumHeight = dp(60)
-        item.isClickable = true
-        item.isFocusable = true
+        val item = layoutInflater.inflate(R.layout.item_learning_option, root, false)
+        val titleView = item.findViewById<TextView>(R.id.optionTitle)
+        val descriptionView = item.findViewById<TextView>(R.id.optionDescription)
+        titleView.text = (if (selected) "✓  " else "") + title
+        if (selected) {
+            titleView.setTextColor(color(R.color.accent))
+            titleView.setTypeface(null, Typeface.BOLD)
+        }
+        descriptionView.text = description
+        descriptionView.visibility = if (description.isEmpty()) View.GONE else View.VISIBLE
         item.setOnClickListener { action() }
         root.addView(item)
     }
     private fun button(title: String, action: () -> Unit) {
-        val b = Button(requireContext()).apply {
-            text = title
-            isAllCaps = false
-            textSize = 16f
-            setTextColor(color(R.color.accent_text))
-            background = GradientDrawable().apply {
-                setColor(color(R.color.accent))
-                cornerRadius = dp(18).toFloat()
-            }
-            minimumHeight = dp(56)
-            setOnClickListener { action() }
-        }
-        root.addView(b, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(8); bottomMargin = dp(12) })
+        val button = layoutInflater.inflate(R.layout.item_learning_action, root, false) as android.widget.Button
+        button.text = title
+        button.setOnClickListener { action() }
+        root.addView(button)
     }
     private fun back(destination: String = "home") { option("←  Back") { go(destination) } }
     private fun launchTutor() {
@@ -143,13 +115,7 @@ class LearningFlowFragment : Fragment() {
         root.removeAllViews()
         when (screen) {
             "welcome" -> {
-                gap(42)
-                val logo = ImageView(requireContext()).apply {
-                    setImageResource(R.drawable.ic_launcher)
-                    contentDescription = getString(R.string.app_name)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                }
-                root.addView(logo, LinearLayout.LayoutParams(-1, dp(118)))
+                layoutInflater.inflate(R.layout.section_learning_welcome, root, true)
                 heading("TalkMe", "Learn languages through real conversations.")
                 option("Reading · Listening · Speaking · Writing", "Four connected skills in every lesson.") {}
                 button("Get started") { go("native") }

@@ -54,6 +54,49 @@
     actor.insertBefore(head, picked[0]);
     picked.forEach(function(n){head.appendChild(n);});
   })();
+  // The original robot renders separate head, body, two arms and two legs.
+  // Mirror its pivot hierarchy here: never animate the full actor as one photo.
+  if (actor.style) actor.style.animation = 'none';
+  var leftArm=null, upper=null, torso=null, legLeft=null, legRight=null;
+  var hairBack=hair;
+  var segment=wrapComments('Torso + raised arm','head','upperRig');
+  if(segment){
+    upper=segment;
+    var children=Array.prototype.filter.call(segment.children,function(n){return n.nodeType===1;});
+    if(children.length>=5){
+      torso=document.createElementNS(NS,'g');torso.id='torsoRig';
+      segment.insertBefore(torso,children[0]);
+      [children[0],children[1],children[2]].forEach(function(n){torso.appendChild(n);});
+      leftArm=document.createElementNS(NS,'g');leftArm.id='leftArmRig';
+      segment.insertBefore(leftArm,children[3]);
+      [children[3],children[4]].forEach(function(n){leftArm.appendChild(n);});
+    }
+  }
+  if(legs){
+    var legParts=Array.prototype.filter.call(legs.children,function(n){return n.nodeType===1;});
+    if(legParts.length>=4){
+      legLeft=document.createElementNS(NS,'g');legLeft.id='leftLegRig';
+      legRight=document.createElementNS(NS,'g');legRight.id='rightLegRig';
+      legs.insertBefore(legLeft,legParts[0]);
+      legs.insertBefore(legRight,legParts[1]);
+      [legParts[0],legParts[2]].forEach(function(n){legLeft.appendChild(n);});
+      [legParts[1],legParts[3]].forEach(function(n){legRight.appendChild(n);});
+      legs.style.animation='none';
+    }
+  }
+  if(handRight)handRight.style.animation='none';
+  if(eyes)eyes.style.animation='none';
+  var eyeLids=document.getElementById('eyes');
+  var job='teacher', age='adult', avatarId='emma';
+  var robotMotion=null;
+  function profile(id,ageGroup){
+    avatarId=id||'emma';age=ageGroup||'adult';
+    job=/coach|teen/.test(id)?'athlete':/doctor|scientist/.test(id)?'medical':
+        /chef/.test(id)?'chef':/pilot|astronaut/.test(id)?'pilot':
+        /grandma|grandpa|professor/.test(id)?'senior':
+        /business/.test(id)?'business':/artist|music/.test(id)?'creative':
+        /fox/.test(id)?'mascot':'teacher';
+  }
   var face = head || actor;
   var eyes = document.getElementById('eyes');
   var handRight = document.getElementById('handRight');
@@ -78,8 +121,10 @@
     el.style.transformBox = 'view-box';
     el.style.transformOrigin = x + 'px ' + y + 'px';
   }
-  origin(actor,180,688);origin(legs,180,505);origin(hair,181,164);
-  origin(head,180,213);origin(eyes,180,210);origin(handRight,242,325);
+  origin(actor,180,688);origin(legs,180,660);origin(hair,181,170);
+  origin(upper,180,488);origin(torso,180,485);
+  origin(leftArm,138,323);origin(legLeft,154,660);origin(legRight,209,660);
+  origin(head,180,287);origin(eyes,180,210);origin(handRight,242,323);
   origin(brow,180,187);origin(fingers,273,364);origin(knees,180,567);
   var state = {
     phase:'idle', emotion:2, intensity:0.6, smile:0.2, browLift:0,
@@ -89,7 +134,7 @@
   };
   var current = {head:0, hair:0, arm:0, bend:0, eyebrows:0, eye:1, jaw:0};
   var idleActions = ['breathe','look','hair_fix','head_touch','stretch',
-    'yoga_side','shoulder_roll','wave','wrist_stretch','thoughtful'];
+    'yoga_side','shoulder_roll','thoughtful','squat','balance','warmup','salute'];
   var startTime = performance.now(), lastFrame=0;
   function ease(a,b,k){return a+(b-a)*k;}
   function clip(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
@@ -102,66 +147,143 @@
       case 'W_R': return [8,5]; default: return [13,5];
     }
   }
+  // Every movement uses its own pivot: shoulder, wrist, neck, waist, hip and ankle.
+  // Boot positions stay floor-anchored, as in TutorCharacterView.
   function render(now) {
     requestAnimationFrame(render);
-    if(state.paused || now - lastFrame < 32) return;
+    if(state.paused || now-lastFrame<32)return;
     lastFrame=now;
     var t=(now-startTime)/1000, speaking=state.phase==='speaking',
         listening=state.phase==='listening', idle=state.phase==='idle';
-    var action = idle ? idleActions[Math.floor(t/11)%idleActions.length] : 'active';
-    var step=t%11;
-    // Only Layer 2 moves. The room and Android-native microphone stay fixed.
-    var breathe=Math.sin(t*2.2)*1.5;
-    var nod=speaking?Math.sin(t*5.2)*2.4:(listening?Math.sin(t*2)*1.5:0);
-    var tilt=state.headTilt+nod;
-    var arm=state.rightArm + (speaking?Math.sin(t*6.4)*12:0);
-    var bend=state.kneeBend;
-    var hairMove=Math.sin(t*2.7)*(.45+state.hairSway*2);
-    var finger=state.fingerCurl;
-    if(idle) {
-      switch(action) {
-        case 'hair_fix':
-          arm = -48 - 8*Math.sin(step*1.4);
-          tilt=-6;hairMove += Math.sin(t*3)*4;finger=.55;break;
-        case 'head_touch': arm=-62;tilt=8;finger=.75;break;
-        case 'stretch': arm=-26;tilt=-8;bend=.06;break;
-        case 'yoga_side':arm=28;tilt=15*Math.sin(clip(step/4,0,1)*Math.PI);bend=.10;break;
-        case 'shoulder_roll':arm=Math.sin(step*2)*16;tilt=2;break;
-        case 'wave':arm=-23+20*Math.sin(step*3.2);break;
-        case 'wrist_stretch':finger=.9;arm=15;break;
-        case 'thoughtful':arm=-28;tilt=-10;break;
-        case 'look':tilt=Math.sin(step*.75)*9;break;
+    var intensity=clip(state.voice||0,0,1);
+    var secSlot=Math.floor(t/5.4);
+    var baseIndex=(secSlot*37+avatarId.length*11)%idleActions.length;
+    var action=idleActions[baseIndex];
+    // Different personalities and ages get different idle action libraries.
+    if(job==='senior'){
+      action=['breathe','thoughtful','look','shoulder_roll','head_touch','balance'][secSlot%6];
+    }else if(job==='athlete'){
+      action=['warmup','squat','shoulder_roll','balance','stretch','yoga_side'][secSlot%6];
+    }else if(job==='medical'){
+      action=['thoughtful','look','stretch','head_touch','breathe','balance'][secSlot%6];
+    }else if(job==='chef'){
+      action=['look','thoughtful','wrist_stretch','stretch','breathe','hair_fix'][secSlot%6];
+    }else if(job==='pilot'){
+      action=['salute','look','breathe','shoulder_roll','balance','thoughtful'][secSlot%6];
+    }else if(job==='business'){
+      action=['thoughtful','look','head_touch','balance','breathe','stretch'][secSlot%6];
+    }else if(job==='creative'){
+      action=['hair_fix','look','thoughtful','stretch','breathe','wrist_stretch'][secSlot%6];
+    }
+    var slotTime=t%5.4, envelope=Math.pow(Math.sin(Math.PI*slotTime/5.4),2);
+    var breathing=Math.sin(t*2.25)*1.2, nod=0, tilt=state.headTilt,
+        leftDeg=state.leftArm,rightDeg=state.rightArm, bend=state.kneeBend,
+        yaw=state.headYaw, hipShift=0, torsoLean=0, hairMove=0,
+        shoulderL=0,shoulderR=0, eyeNarrow=0;
+    var robot=robotMotion;
+    if(speaking){
+      // Never lock both arms raised during speech: vary one-handed explanations,
+      // gentle open-palm instruction and listening gestures.
+      var beat=Math.floor(t/2.8)%4;
+      leftDeg=(beat===1?-17:beat===3?14:2)+Math.sin(t*3.5)*4;
+      rightDeg=(beat===0?-42:beat===2?-19:7)+Math.sin(t*5.1)*8*intensity;
+      nod=Math.sin(t*3.4)*(2+intensity*3);
+      tilt+=Math.sin(t*1.9)*2;
+      torsoLean=Math.sin(t*1.7)*(1.4+intensity);
+    } else if(listening){
+      leftDeg=3;rightDeg=-6;nod=Math.sin(t*1.8)*2.1;
+      tilt+=Math.sin(t*.8)*2;
+    } else if(idle){
+      // Reuse robot-specific idle sample when it is available from native Kotlin.
+      if(robot&&job==='athlete'){
+        bend=robot.squatCompress*.95;
+        torsoLean=robot.torsoTilt;
+        hipShift=robot.pelvisShift*360;
+        leftDeg=robot.leftSwing+(robot.leftRaise>0.5?-33:0);
+        rightDeg=robot.rightSwing+(robot.rightRaise>0.5?-37:0);
+        tilt+=robot.headRoll;
+        yaw=robot.headYaw;
+        shoulderL=robot.leftShoulder*780;
+        shoulderR=robot.rightShoulder*780;
+        eyeNarrow=robot.eyeSquint;
+      } else {
+        switch(action){
+          case 'hair_fix':
+            rightDeg=-125*envelope;leftDeg=0;tilt-=5*envelope;
+            hairMove=3*envelope;break;
+          case 'head_touch':
+            rightDeg=-118*envelope;tilt=7*envelope;break;
+          case 'stretch':
+            leftDeg=24*envelope;rightDeg=-26*envelope;
+            torsoLean=4*envelope;break;
+          case 'yoga_side':
+            leftDeg=-26*envelope;rightDeg=25*envelope;
+            torsoLean=8*envelope;tilt=-10*envelope;bend=.045*envelope;break;
+          case 'shoulder_roll':
+            shoulderL=Math.sin(t*2.6)*3.5*envelope;
+            shoulderR=Math.cos(t*2.6)*3.5*envelope;
+            leftDeg=Math.sin(t*2.6)*9*envelope;break;
+          case 'thoughtful':
+            rightDeg=-93*envelope;tilt=-9*envelope;eyeNarrow=.15*envelope;break;
+          case 'squat':
+            bend=.06*Math.pow(Math.sin(slotTime*1.4),2)*envelope;
+            leftDeg=12*envelope;rightDeg=-13*envelope;break;
+          case 'balance':
+            bend=.022*envelope;hipShift=4*envelope;
+            torsoLean=3.5*envelope;break;
+          case 'warmup':
+            bend=.02*envelope;leftDeg=Math.sin(slotTime*3)*18*envelope;
+            rightDeg=-leftDeg;break;
+          case 'salute':
+            rightDeg=-107*envelope;tilt=-3*envelope;break;
+          case 'look':
+            yaw=Math.sin(slotTime*.7)*8*envelope;tilt=2*envelope;break;
+          default:
+            leftDeg=1.5*Math.sin(t*.7);
+            rightDeg=-1.7*Math.sin(t*.8);
+        }
       }
     }
-    current.head=ease(current.head,tilt,.12);
-    current.arm=ease(current.arm,arm,.11);
-    current.hair=ease(current.hair,hairMove,.14);
-    current.bend=ease(current.bend,bend,.09);
+    // Older tutors use smaller, slower joint amplitudes; children are more lively.
+    var ageFactor=job==='senior'?.52:job==='athlete'?1.12:1;
+    leftDeg*=ageFactor;rightDeg*=ageFactor;torsoLean*=ageFactor;
+    current.head=ease(current.head,tilt+nod,.14);
+    current.arm=ease(current.arm,rightDeg,.13);
+    current.left=ease(current.left||0,leftDeg,.13);
+    current.hair=ease(current.hair,Math.sin(t*2.3)*(.7+state.hairSway)+hairMove,.13);
+    current.bend=ease(current.bend,bend,.10);
+    current.upper=ease(current.upper||0,torsoLean,.10);
+    current.shift=ease(current.shift||0,hipShift,.09);
+    current.yaw=ease(current.yaw||0,yaw,.10);
     current.eyebrows=ease(current.eyebrows,state.browLift,.15);
-    current.eye=ease(current.eye,state.eyeOpen,.13);
-    var jump=(speaking?Math.sin(t*5)*.5:0);
-    actor.style.transform='translate(0px,'+(breathe+jump+current.bend*20)+'px)';
-    if(head) head.style.transform='rotate('+current.head+'deg) translateX('+(state.headYaw*0.16)+'px)';
-    if(hair) hair.style.transform='rotate('+current.hair+'deg)';
-    if(handRight) handRight.style.transform='translate('+(current.arm< -30?-19:0)+'px,'+
-      (current.arm< -30?-80:0)+'px) rotate('+current.arm+'deg)';
-    if(fingers) fingers.style.transform='rotate('+(finger*11)+'deg)';
-    if(legs) legs.style.transform='scaleY('+(1-current.bend*.15)+')';
-    if(knees) knees.style.transform='translateY('+(current.bend*13)+'px)';
-    if(brow) brow.style.transform='translateY('+(-current.eyebrows*6)+'px) rotate('+(state.browTilt*4)+'deg)';
-    if(eyes) {
-      var blink=(Math.sin(t*1.03)>0.988)?0.18:1;
-      eyes.style.transform='scaleY('+(clip(current.eye,0.42,1.22)*blink)+')';
+    current.eye=ease(current.eye,state.eyeOpen,.11);
+    // Critical: actor and native room remain absolutely STATIC.
+    actor.style.transform='none';
+    if(upper)upper.style.transform='translate('+current.shift+'px,'+
+      (breathing*.7+current.bend*32)+'px) rotate('+current.upper+'deg)';
+    if(head)head.style.transform='rotate('+(current.head+current.upper*.55)+'deg) translateX('+(current.yaw*.14)+'px)';
+    if(hairBack)hairBack.style.transform='rotate('+(current.head*.55+current.hair)+'deg)';
+    if(leftArm)leftArm.style.transform='translateY('+shoulderL+'px) rotate('+current.left+'deg)';
+    if(handRight)handRight.style.transform='translateY('+shoulderR+'px) rotate('+current.arm+'deg)';
+    // Rotate legs around each FOOT, not around the body; feet stay on floor.
+    var kneeAngle=current.bend*90;
+    if(legLeft)legLeft.style.transform='rotate('+(-kneeAngle)+'deg) scaleY('+(1-current.bend)+')';
+    if(legRight)legRight.style.transform='rotate('+(kneeAngle)+'deg) scaleY('+(1-current.bend)+')';
+    if(fingers)fingers.style.transform='rotate('+((state.fingerCurl*.5+Math.sin(t*4)*.03)*12)+'deg)';
+    if(brow)brow.style.transform='translateY('+(-current.eyebrows*6)+'px) rotate('+(state.browTilt*4)+'deg)';
+    if(eyes){
+      var blink=(Math.sin(t*.86+avatarId.length)>.989)?.09:1;
+      eyes.style.transform='scaleY('+(clip(current.eye*(1-eyeNarrow),.36,1.24)*blink)+')';
     }
-    if(mouth) {
-      if(speaking) {
+    if(mouth){
+      if(speaking){
         var shape=mouthShape(state.viseme);
-        var breath=0.76+0.3*Math.sin(t*14);
+        var pulse=.82+.2*Math.sin(t*13);
         lips.setAttribute('rx',String(shape[0]));
-        lips.setAttribute('ry',String(Math.max(1.2,shape[1]*breath)));
+        lips.setAttribute('ry',String(Math.max(1.5,shape[1]*pulse)));
         lips.setAttribute('opacity','1');
-        tongue.setAttribute('opacity',shape[1]>5?'.73':'0');
-      } else {lips.setAttribute('opacity','0');tongue.setAttribute('opacity','0');}
+        tongue.setAttribute('opacity',shape[1]>5?'.68':'0');
+      }else{lips.setAttribute('opacity','0');tongue.setAttribute('opacity','0');}
     }
   }
   window.talkmeRig = {
@@ -174,6 +296,8 @@
       });
     },
     pause: function(flag){state.paused=!!flag;},
+    setProfile: function(id,ageGroup){profile(id,ageGroup);},
+    setRobotMotion: function(sample){robotMotion=sample;},
     debugState: function(){return {emotion:state.emotion,phase:state.phase,viseme:state.viseme};}
   };
   requestAnimationFrame(render);

@@ -23,6 +23,7 @@ class TutorAvatarStage @JvmOverloads constructor(
 ) : FrameLayout(context, attrs) {
     private var renderer: WebView? = null
     private var currentId: String? = null
+    private var currentAvatar: TutorAvatar? = null
     private var ready = false
     private var phase = Phase.IDLE
     private var voiceLevel = 0f
@@ -39,6 +40,7 @@ class TutorAvatarStage @JvmOverloads constructor(
         visibility = View.VISIBLE
         if (currentId == avatar.id && renderer != null) return
         currentId = avatar.id
+        currentAvatar = avatar
         ready = false
         sentPhase = null
         val web = renderer ?: buildRenderer().also {
@@ -66,6 +68,7 @@ class TutorAvatarStage @JvmOverloads constructor(
     fun release() {
         ready = false
         currentId = null
+        currentAvatar = null
         sentPhase = null
         renderer?.let { web ->
             web.stopLoading()
@@ -98,9 +101,14 @@ class TutorAvatarStage @JvmOverloads constructor(
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?) = true
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (url?.startsWith("file:///android_asset/tutors/") != true) return
-                ready = true
-                sentPhase = null
-                sendState(true)
+                val avatar = currentAvatar ?: return
+                view?.evaluateJavascript(TutorRoomBuilder.decorate(avatar)) {
+                    if (renderer === view) {
+                        ready = true
+                        sentPhase = null
+                        sendState(true)
+                    }
+                }
             }
         }
     }

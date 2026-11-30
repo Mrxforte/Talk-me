@@ -93,9 +93,10 @@ object NativeEmmaMotion {
               personaSeed: Int = 0, senior: Boolean = false,
               idleSeconds: Float = seconds): NativeEmmaPose {
         val time = seconds.coerceAtLeast(0f)
-        val slot = (time / SLOT_SECONDS).toLong()
+        val motionTime = if (phase == NativeEmmaPhase.IDLE) idleSeconds.coerceAtLeast(0f) else time
+        val slot = (motionTime / SLOT_SECONDS).toLong()
         val id = gestureFor(slot, personaSeed)
-        val cycle = time % SLOT_SECONDS / SLOT_SECONDS
+        val cycle = motionTime % SLOT_SECONDS / SLOT_SECONDS
         val envelope = sin((PI * cycle).toDouble()).toFloat().let { it * it }
         val age = if (senior) .52f else 1f
         val variant = (id / 10) / 9f

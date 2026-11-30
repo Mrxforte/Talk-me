@@ -126,7 +126,7 @@ class LearningFlowFragment : Fragment() {
         "intro_robot" -> "intro_practice"
         "intro_progress" -> "intro_robot"
         "login", "signup" -> "welcome"
-        "native" -> if (prefs.getBoolean("onboarded", false)) "settings" else "intro_progress"
+        "native" -> if (currentSettings.onboarded) "settings" else "intro_progress"
         "target" -> "native"
         "level" -> "target"
         "goal" -> "level"

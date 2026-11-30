@@ -142,6 +142,7 @@ class ChatFragment : Fragment() {
         val ui = _binding ?: return
         ui.character.update(state.phase, state.level)
         ui.tutorAvatarStage.update(state.phase, state.level)
+        ui.tutorAvatarStage.updateDialogue(state.assistantText, state.spokenStart, state.spokenEnd)
         ui.details.visibility = if (state.issue == null) View.GONE else View.VISIBLE
         state.issue?.let { issue ->
             val label = getString(when (issue) {

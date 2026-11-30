@@ -133,13 +133,14 @@ class TutorAvatarStage @JvmOverloads constructor(
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (url?.startsWith("file:///android_asset/tutors/") != true ||
                     renderer !== view || avatar==null) return
-                view.evaluateJavascript(script) {
-                    if (renderer === view) {
+                val page = view ?: return
+                page.evaluateJavascript(script) {
+                    if (renderer === page) {
                         ready = true
                         lastPhase = null
                         lastEmotion = -1
                         lastViseme = null
-                        view.alpha = 1f
+                        page.alpha = 1f
                         send(true)
                     }
                 }

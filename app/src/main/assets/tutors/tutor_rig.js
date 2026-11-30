@@ -187,6 +187,25 @@
   var current = {head:0, hair:0, arm:0, bend:0, eyebrows:0, eye:1, jaw:0};
   var idleActions = ['breathe','look','hair_fix','head_touch','stretch',
     'yoga_side','shoulder_roll','thoughtful','squat','balance','warmup','salute'];
+  // 100 reproducible pose variants (10 gesture families x 10 distinct articulations).
+  // These are procedural variations, not 100 motion-captured animations.
+  var motionFamilies = ['breathe','look','hair_fix','head_touch','stretch',
+    'yoga_side','shoulder_roll','thoughtful','balance','warmup'];
+  var lastMotionIndex = -1;
+  function motionVariant(slot) {
+    // Coprime stride visits all 100 variations without an immediate duplicate.
+    var index = (slot * 37 + avatarId.length * 13) % 100;
+    if (index === lastMotionIndex) index = (index + 1) % 100;
+    lastMotionIndex = index;
+    return {
+      index:index, family:motionFamilies[index % 10],
+      amplitude:0.65 + (Math.floor(index / 10) % 5) * 0.11,
+      side:(Math.floor(index / 10) % 2 ? 1 : -1),
+      head:((index * 3) % 9 - 4) * 0.65,
+      wrist:((index * 7) % 13 - 6) * 0.7,
+      knee:((index * 11) % 7) * 0.004
+    };
+  }
   var startTime = performance.now(), lastFrame=0;
   function ease(a,b,k){return a+(b-a)*k;}
   function clip(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
@@ -210,7 +229,8 @@
     var intensity=clip(state.voice||0,0,1);
     var secSlot=Math.floor(t/5.4);
     var baseIndex=(secSlot*37+avatarId.length*11)%idleActions.length;
-    var action=idleActions[baseIndex];
+    var variation=motionVariant(secSlot);
+    var action=variation.family;
     // Different personalities and ages get different idle action libraries.
     if(job==='senior'){
       action=['breathe','thoughtful','look','shoulder_roll','head_touch','balance'][secSlot%6];
@@ -233,6 +253,7 @@
         yaw=state.headYaw, hipShift=0, torsoLean=0, hairMove=0,
         shoulderL=0,shoulderR=0, eyeNarrow=0;
     var robot=robotMotion;
+    var kneeLeft=0, kneeRight=0, ankleLeft=0, ankleRight=0;
     if(speaking){
       // Never lock both arms raised during speech: vary one-handed explanations,
       // gentle open-palm instruction and listening gestures.
@@ -296,6 +317,25 @@
         }
       }
     }
+    // Independent knee and ankle motion, with softer amplitudes for older tutors.
+    // Dynamic excursions return to zero before the next gesture.
+    if (idle) {
+      var amplitude=variation.amplitude*envelope;
+      var legShift=Math.sin(slotTime*1.15)*amplitude;
+      kneeLeft=clip(bend + variation.knee*amplitude +
+        (variation.side>0 ? .016 : .006)*Math.max(0,legShift),0,.13);
+      kneeRight=clip(bend + variation.knee*amplitude +
+        (variation.side<0 ? .016 : .006)*Math.max(0,-legShift),0,.13);
+      ankleLeft=variation.side>0 ? 1.8*amplitude : -.7*amplitude;
+      ankleRight=variation.side<0 ? -1.8*amplitude : .7*amplitude;
+      // Micro-gestures stop the repeated raised-arm silhouette.
+      leftDeg+=variation.wrist*.3*amplitude;
+      rightDeg-=variation.wrist*.28*amplitude;
+      tilt+=variation.head*amplitude;
+    } else if (speaking) {
+      kneeLeft=.008*Math.max(0,Math.sin(t*.8));
+      kneeRight=.008*Math.max(0,Math.cos(t*.75));
+    }
     // Shared native robot motions drive the subtle base posture for EVERY tutor.
     // Profession/age-specific gestures are added on top, rather than replacing
     // the actual robot's breathing, head, shoulder and foot-anchored posture.
@@ -314,6 +354,11 @@
     current.left=ease(current.left||0,leftDeg,.13);
     current.hair=ease(current.hair,Math.sin(t*2.3)*(.7+state.hairSway)+hairMove,.13);
     current.bend=ease(current.bend,bend,.10);
+    var legFactor=job==='senior'?.45:job==='athlete'?1.1:1;
+    current.kneeLeft=ease(current.kneeLeft||0,kneeLeft*legFactor,.10);
+    current.kneeRight=ease(current.kneeRight||0,kneeRight*legFactor,.10);
+    current.ankleLeft=ease(current.ankleLeft||0,ankleLeft*legFactor,.10);
+    current.ankleRight=ease(current.ankleRight||0,ankleRight*legFactor,.10);
     current.upper=ease(current.upper||0,torsoLean,.10);
     current.shift=ease(current.shift||0,hipShift,.09);
     current.yaw=ease(current.yaw||0,yaw,.10);
@@ -328,9 +373,10 @@
     if(leftArm)leftArm.style.transform='translateY('+shoulderL+'px) rotate('+current.left+'deg)';
     if(handRight)handRight.style.transform='translateY('+shoulderR+'px) rotate('+current.arm+'deg)';
     // Rotate legs around each FOOT, not around the body; feet stay on floor.
-    var kneeAngle=current.bend*90;
-    if(legLeft)legLeft.style.transform='rotate('+(-kneeAngle)+'deg) scaleY('+(1-current.bend)+')';
-    if(legRight)legRight.style.transform='rotate('+(kneeAngle)+'deg) scaleY('+(1-current.bend)+')';
+    var leftKnee=clip(current.bend+current.kneeLeft,0,.18);
+    var rightKnee=clip(current.bend+current.kneeRight,0,.18);
+    if(legLeft)legLeft.style.transform='rotate('+(-leftKnee*90+current.ankleLeft)+'deg) scaleY('+(1-leftKnee)+')';
+    if(legRight)legRight.style.transform='rotate('+(rightKnee*90+current.ankleRight)+'deg) scaleY('+(1-rightKnee)+')';
     if(fingers)fingers.style.transform='rotate('+((state.fingerCurl*.5+Math.sin(t*4)*.03)*12)+'deg)';
     if(brow)brow.style.transform='translateY('+(-current.eyebrows*6)+'px) rotate('+(state.browTilt*4)+'deg)';
     if(eyes){
@@ -360,7 +406,7 @@
     pause: function(flag){state.paused=!!flag;},
     setProfile: function(id,ageGroup){profile(id,ageGroup);},
     setRobotMotion: function(sample){robotMotion=sample;},
-    debugState: function(){return {emotion:state.emotion,phase:state.phase,viseme:state.viseme};}
+    debugState: function(){return {emotion:state.emotion,phase:state.phase,viseme:state.viseme,motionVariants:100,profile:avatarId};}
   };
   requestAnimationFrame(render);
 })();

@@ -1,6 +1,5 @@
 package uz.talkme.next.presentation
 
-import android.content.Context
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -10,10 +9,13 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import uz.talkme.next.R
+import uz.talkme.next.data.AndroidLearnerPreferences
+import uz.talkme.next.domain.LearningCatalog
+import uz.talkme.next.domain.LearnerSettings
+import uz.talkme.next.domain.LearnerPreferences
 
 /**
  * Dedicated XML screens for the learner experience.
@@ -22,18 +24,9 @@ import uz.talkme.next.R
  * Google/Telegram auth and AI grading are explicitly not simulated as successful.
  */
 class LearningFlowFragment : Fragment() {
-    private val languageOptions = listOf(
-        "uz" to "🇺🇿 O‘zbek", "en" to "🇬🇧 English", "es" to "🇪🇸 Español",
-        "fr" to "🇫🇷 Français", "de" to "🇩🇪 Deutsch", "it" to "🇮🇹 Italiano",
-        "ru" to "🇷🇺 Русский", "pt" to "🇵🇹 Português", "ja" to "🇯🇵 日本語",
-        "tr" to "🇹🇷 Türkçe", "zh" to "🇨🇳 中文", "ko" to "🇰🇷 한국어",
-        "ar" to "🇸🇦 العربية"
-    )
+    private val languageOptions get() = LearningCatalog.languages.map { it.code to it.label }
     private val stages = listOf("reading", "listening", "speaking_handoff", "writing")
-    private val lessons = listOf(
-        "At a café", "Introductions", "Daily routines", "Shopping",
-        "Travel", "At work", "At the hotel", "Making friends"
-    )
+    private val lessons get() = LearningCatalog.lessons.map { it.title }
     private var screen = "welcome"
     private var nativeCode = "uz"
     private var targetCode = "en"
@@ -51,19 +44,21 @@ class LearningFlowFragment : Fragment() {
     private lateinit var choices: LinearLayout
     private lateinit var screenView: View
 
-    private val prefs by lazy {
-        requireContext().getSharedPreferences("talkme_learning_ui", Context.MODE_PRIVATE)
-    }
+    private lateinit var settingsRepository: LearnerPreferences
+    private lateinit var currentSettings: LearnerSettings
+    private lateinit var optionRenderer: LearningOptionRenderer
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        nativeCode = prefs.getString("native", "uz") ?: "uz"
-        targetCode = prefs.getString("target", "en") ?: "en"
-        level = prefs.getString("level", "A1") ?: "A1"
-        goal = prefs.getString("goal", "Speaking") ?: "Speaking"
-        tutor = prefs.getString("tutor", "TalkMe Robot") ?: "TalkMe Robot"
+        settingsRepository = AndroidLearnerPreferences(requireContext())
+        currentSettings = settingsRepository.load()
+        nativeCode = currentSettings.nativeLanguage
+        targetCode = currentSettings.targetLanguage
+        level = currentSettings.level
+        goal = currentSettings.goal
+        tutor = currentSettings.tutor
         screen = savedInstanceState?.getString("screen")
-            ?: if (prefs.getBoolean("onboarded", false)) "home" else "welcome"
+            ?: if (currentSettings.onboarded) "home" else "welcome"
         stageIndex = savedInstanceState?.getInt("stage") ?: 0
         scenario = savedInstanceState?.getString("scenario") ?: "At a café"
     }
@@ -144,24 +139,17 @@ class LearningFlowFragment : Fragment() {
         else -> "home"
     }
 
-    private fun color(id: Int) = ContextCompat.getColor(requireContext(), id)
     private fun option(title: String, description: String = "", selected: Boolean = false, click: () -> Unit) {
-        val item = layoutInflater.inflate(R.layout.item_learning_option, choices, false)
-        val heading = item.findViewById<TextView>(R.id.optionTitle)
-        heading.text = (if (selected) "✓  " else "") + title
-        heading.setTextColor(color(if (selected) R.color.accent else R.color.text_primary))
-        item.findViewById<TextView>(R.id.optionDescription).apply {
-            text = description
-            visibility = if (description.isBlank()) View.GONE else View.VISIBLE
-        }
-        item.setOnClickListener { click() }
-        choices.addView(item)
+        optionRenderer.add(title, description, selected, click)
     }
     private fun status(message: String) =
         Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
     private fun persist() {
-        prefs.edit().putString("native", nativeCode).putString("target", targetCode)
-            .putString("level", level).putString("goal", goal).putString("tutor", tutor).apply()
+        currentSettings = currentSettings.copy(
+            nativeLanguage = nativeCode, targetLanguage = targetCode,
+            level = level, goal = goal, tutor = tutor
+        )
+        settingsRepository.save(currentSettings)
     }
     private fun launchOriginalRobot() {
         // The existing voiceChat destination remains the only full-screen speaking UI.
@@ -181,7 +169,9 @@ class LearningFlowFragment : Fragment() {
     private fun advance() {
         selectedAnswer = null
         if (stageIndex == stages.lastIndex) {
-            prefs.edit().putInt("completed_lessons", prefs.getInt("completed_lessons", 0) + 1).apply()
+            currentSettings = currentSettings.copy(
+                completedLessons = settingsRepository.recordCompletedLesson()
+            )
             show("complete")
         } else {
             stageIndex++
@@ -190,7 +180,8 @@ class LearningFlowFragment : Fragment() {
     }
     private fun populate() {
         choices = screenView.findViewById(R.id.flowChoices)
-        choices.removeAllViews()
+        optionRenderer = LearningOptionRenderer(layoutInflater, choices)
+        optionRenderer.clear()
         val back = screenView.findViewById<TextView>(R.id.flowBack)
         back.visibility = if (screen == "welcome" || screen == "home") View.INVISIBLE else View.VISIBLE
         back.setOnClickListener { show(backDestination()) }
@@ -241,7 +232,7 @@ class LearningFlowFragment : Fragment() {
                     }
                 }
                 primary.setOnClickListener {
-                    if (!isNative && nativeCode == targetCode) {
+                    if (!isNative && !LearningCatalog.validPair(nativeCode, targetCode)) {
                         status("Choose a different language to learn")
                     } else {
                         show(if (isNative) "target" else "level")
@@ -249,7 +240,7 @@ class LearningFlowFragment : Fragment() {
                 }
             }
             "level" -> {
-                listOf("A0", "A1", "A2", "B1", "B2", "C1", "C2").forEach {
+                LearningCatalog.levels.forEach {
                     val description = when (it) {
                         "A0" -> "Starting from zero"
                         "A1" -> "Beginner"
@@ -268,7 +259,8 @@ class LearningFlowFragment : Fragment() {
                     option(it, selected = goal == it) { goal = it; persist(); populate() }
                 }
                 primary.setOnClickListener {
-                    prefs.edit().putBoolean("onboarded", true).apply()
+                    currentSettings = currentSettings.copy(onboarded = true)
+                    settingsRepository.save(currentSettings)
                     show("home")
                 }
             }
@@ -393,7 +385,7 @@ class LearningFlowFragment : Fragment() {
                 primary.setOnClickListener { show("lessons") }
             }
             "progress" -> {
-                val count = prefs.getInt("completed_lessons", 0)
+                val count = settingsRepository.load().completedLessons
                 option("Lessons completed", "$count") {}
                 option("Current level", level) {}
                 option("Reading", if (readCompleted) "Practiced this session" else "Ready to practice") {}
@@ -430,7 +422,7 @@ class LearningFlowFragment : Fragment() {
                 primary.setOnClickListener { show("profile") }
             }
             "history" -> {
-                option("Completed lessons", prefs.getInt("completed_lessons", 0).toString()) {}
+                option("Completed lessons", settingsRepository.load().completedLessons.toString()) {}
                 option("Lesson history sync", "Account sync integration pending") {}
                 primary.setOnClickListener { show("profile") }
             }

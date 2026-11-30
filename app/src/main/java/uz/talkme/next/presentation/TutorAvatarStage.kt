@@ -9,67 +9,99 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import org.json.JSONObject
 import uz.talkme.next.domain.Phase
 import uz.talkme.next.domain.TutorAvatar
-import java.util.Locale
+import uz.talkme.next.domain.TutorEmotionEngine
+import uz.talkme.next.domain.Viseme
 import kotlin.math.abs
+import java.util.Locale
 
 /**
- * Offline full-body 2.5D tutor. The original robot remains a TutorCharacterView.
- * This renders trusted, bundled SVG assets and translates actual voice states to motion.
+ * Three independent layers:
+ * 1. TutorStudioSceneView — static environment.
+ * 2. Transparent full-body SVG — animated actor, expression and viseme rig.
+ * 3. ChatFragment's existing native microphone and transcript — static foreground.
+ *
+ * Original TalkMe Robot keeps using its existing native TutorCharacterView.
  */
 class TutorAvatarStage @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
 ) : FrameLayout(context, attrs) {
+    private val room = TutorStudioSceneView(context)
     private var renderer: WebView? = null
-    private var currentId: String? = null
-    private var currentAvatar: TutorAvatar? = null
+    private var avatar: TutorAvatar? = null
     private var ready = false
     private var phase = Phase.IDLE
-    private var voiceLevel = 0f
-    private var sentPhase: Phase? = null
-    private var sentLevel = -1f
-    private var sentAt = 0L
+    private var level = 0f
+    private var emotionIndex = 2
+    private var manualEmotion: Int? = null
+    private var viseme = Viseme.REST
+    private var lastPhase: Phase? = null
+    private var lastEmotion = -1
+    private var lastViseme: Viseme? = null
+    private var lastLevel = -1f
+    private var lastSent = 0L
+    private val script by lazy {
+        context.assets.open("tutors/tutor_rig.js").bufferedReader().use { it.readText() }
+    }
+    init { addView(room, LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.MATCH_PARENT)) }
 
-    fun display(avatar: TutorAvatar) {
-        if (avatar.isOriginal) {
+    fun display(selected: TutorAvatar) {
+        if (selected.isOriginal) {
             visibility = View.GONE
             release()
             return
         }
         visibility = View.VISIBLE
-        if (currentId == avatar.id && renderer != null) return
-        currentId = avatar.id
-        currentAvatar = avatar
+        if (avatar?.id == selected.id && renderer != null) return
+        avatar = selected
+        room.setAvatar(selected)
         ready = false
-        sentPhase = null
-        val web = renderer ?: buildRenderer().also {
+        manualEmotion = null
+        lastPhase = null
+        val web = renderer ?: newWebView().also {
             renderer = it
-            addView(it, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            addView(it, LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.MATCH_PARENT))
         }
-        web.loadUrl("file:///android_asset/tutors/${avatar.id}.svg")
+        web.alpha = 0f
+        web.loadUrl("file:///android_asset/tutors/${selected.id}.svg")
     }
 
-    fun update(nextPhase: Phase, level: Float) {
-        phase = nextPhase
-        voiceLevel = level.coerceIn(0f, 1f)
-        sendState(false)
+    fun update(next: Phase, soundLevel: Float) {
+        phase = next
+        level = soundLevel.coerceIn(0f,1f)
+        send(false)
     }
 
+    fun updateDialogue(message: String, spokenStart: Int, spokenEnd: Int) {
+        emotionIndex = TutorEmotionEngine.emotionForUtterance(message,phase==Phase.SPEAKING)
+        val spokenWord = if (phase==Phase.SPEAKING && spokenStart>=0 &&
+            spokenEnd>spokenStart && spokenEnd<=message.length)
+            message.substring(spokenStart,spokenEnd) else ""
+        viseme = if (phase==Phase.SPEAKING) TutorEmotionEngine.visemeFor(spokenWord)
+            else Viseme.REST
+        send(false)
+    }
+
+    fun previewEmotion(index: Int) {
+        manualEmotion = index.coerceIn(0,99)
+        send(true)
+    }
     fun resumeStage() {
         renderer?.onResume()
-        sendState(true)
+        renderer?.evaluateJavascript("window.talkmeRig&&window.talkmeRig.pause(false)",null)
+        send(true)
     }
-
     fun pauseStage() {
+        renderer?.evaluateJavascript("window.talkmeRig&&window.talkmeRig.pause(true)",null)
         renderer?.onPause()
     }
-
     fun release() {
         ready = false
-        currentId = null
-        currentAvatar = null
-        sentPhase = null
+        avatar = null
+        manualEmotion = null
+        lastPhase = null
         renderer?.let { web ->
             web.stopLoading()
             removeView(web)
@@ -78,8 +110,7 @@ class TutorAvatarStage @JvmOverloads constructor(
         }
         renderer = null
     }
-
-    private fun buildRenderer(): WebView = WebView(context).apply {
+    private fun newWebView() = WebView(context).apply {
         setBackgroundColor(Color.TRANSPARENT)
         isVerticalScrollBarEnabled = false
         isHorizontalScrollBarEnabled = false
@@ -87,55 +118,65 @@ class TutorAvatarStage @JvmOverloads constructor(
         isFocusable = false
         isFocusableInTouchMode = false
         settings.apply {
-            javaScriptEnabled = true // Only to update locally bundled SVG motions.
+            javaScriptEnabled = true // Only trusted bundled SVG animation.
             domStorageEnabled = false
             allowFileAccess = true
             allowContentAccess = false
             allowFileAccessFromFileURLs = false
             allowUniversalAccessFromFileURLs = false
-            javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false)
             blockNetworkLoads = true
+            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = false
         }
-        webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?) = true
+        webViewClient = object: WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?,request: WebResourceRequest?)=true
             override fun onPageFinished(view: WebView?, url: String?) {
-                if (url?.startsWith("file:///android_asset/tutors/") != true) return
-                val avatar = currentAvatar ?: return
-                view?.evaluateJavascript(TutorRoomBuilder.decorate(avatar)) {
+                if (url?.startsWith("file:///android_asset/tutors/") != true ||
+                    renderer !== view || avatar==null) return
+                view.evaluateJavascript(script) {
                     if (renderer === view) {
                         ready = true
-                        sentPhase = null
-                        sendState(true)
+                        lastPhase = null
+                        lastEmotion = -1
+                        lastViseme = null
+                        view.alpha = 1f
+                        send(true)
                     }
                 }
             }
         }
     }
-
-    private fun sendState(force: Boolean) {
-        if (!ready || visibility != View.VISIBLE) return
+    private fun send(force: Boolean) {
+        if (!ready || visibility!=View.VISIBLE) return
+        val emotion = manualEmotion ?: emotionIndex
         val now = SystemClock.uptimeMillis()
-        if (!force && phase == sentPhase &&
-            (abs(voiceLevel - sentLevel) < 0.12f || now - sentAt < 120L)
-        ) return
-        sentAt = now
-        sentPhase = phase
-        sentLevel = voiceLevel
-        val name = phase.name.lowercase(Locale.ROOT)
-        val amplitude = String.format(Locale.US, "%.2f", voiceLevel)
-        val mouth = if (phase == Phase.SPEAKING) "1" else "0"
-        val open = if (phase == Phase.SPEAKING) "8" else "1"
-        // The bridge uses only a controlled enum and numeric values, never user speech.
-        renderer?.evaluateJavascript(
-            "(function(){var s=document.documentElement;if(!s||s.localName!=='svg')return;" +
-            "s.setAttribute('data-phase','$name');" +
-            "s.style.setProperty('--voice-level','$amplitude');" +
-            "var m=document.getElementById('mouthSpeech');" +
-            "if(m){m.setAttribute('ry','$open');m.style.opacity='$mouth';}})()", null
-        )
+        if (!force && phase==lastPhase && emotion==lastEmotion &&
+            viseme==lastViseme &&
+            (abs(lastLevel-level)<0.12f || now-lastSent<150L)) return
+        lastPhase=phase; lastEmotion=emotion;lastViseme=viseme
+        lastLevel=level;lastSent=now
+        val pose=TutorEmotionEngine.preset(emotion)
+        val data=JSONObject().apply {
+            put("phase",phase.name.lowercase(Locale.ROOT))
+            put("emotion",pose.emotionIndex)
+            put("intensity",pose.intensity.toDouble())
+            put("smile",pose.smile.toDouble())
+            put("browLift",pose.browLift.toDouble())
+            put("browTilt",pose.browTilt.toDouble())
+            put("eyeOpen",pose.eyeOpen.toDouble())
+            put("headTilt",pose.headTilt.toDouble())
+            put("headYaw",pose.headYaw.toDouble())
+            put("leftArm",pose.leftArm.toDouble())
+            put("rightArm",pose.rightArm.toDouble())
+            put("kneeBend",pose.kneeBend.toDouble())
+            put("fingerCurl",pose.fingerCurl.toDouble())
+            put("hairSway",pose.hairSway.toDouble())
+            put("viseme",viseme.name)
+            put("voice",level.toDouble())
+        }
+        // Never pass the user's speech or credentials into the SVG environment.
+        renderer?.evaluateJavascript("window.talkmeRig&&window.talkmeRig.setState(${data})",null)
     }
-
     override fun onDetachedFromWindow() {
         release()
         super.onDetachedFromWindow()

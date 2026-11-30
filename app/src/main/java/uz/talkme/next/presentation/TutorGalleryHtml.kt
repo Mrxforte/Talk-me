@@ -14,7 +14,7 @@ object TutorGalleryHtml {
             val caption = if (avatar.isOriginal) "Original AI Robot" else avatar.role
             """<a class="card__STATE__" href="talkme://tutor/__ID__"
                    style="--accent:__ACCENT__">
-                   <div class="portrait"><img src="__ID__.svg" alt="__NAME__ full body"/></div>
+                   <div class="portrait"><img src="__ID__.svg" loading="lazy" decoding="async" alt="__NAME__ full body"/></div>
                    <strong>__NAME__</strong><span>__CAPTION__</span>
                 </a>"""
                 .replace("__STATE__", state)

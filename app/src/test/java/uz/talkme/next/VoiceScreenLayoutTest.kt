@@ -21,10 +21,17 @@ import java.io.File
 @Config(sdk = [35], application = Application::class, qualifiers = "w393dp-h852dp-port-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class VoiceScreenLayoutTest {
+    private fun countById(view: View, id: Int): Int {
+        val own = if (view.id == id) 1 else 0
+        return own + if (view is ViewGroup) (0 until view.childCount)
+            .sumOf { countById(view.getChildAt(it), id) } else 0
+    }
     @Test fun `character screen renders cleanly without input fields and keeps accessible mic control`() {
         val context = ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.AppTheme)
         val root = LayoutInflater.from(context).inflate(R.layout.fragment_chat, null)
         assertNotNull(root.findViewById<View>(R.id.character))
+        assertNotNull(root.findViewById<View>(R.id.tutorAvatarStage))
+        assertEquals(1, countById(root, R.id.micButton))
         assertNotNull(root.findViewById<TextView>(R.id.details))
         fun hasEntryField(view: View): Boolean = view is android.widget.EditText ||
             (view is ViewGroup && (0 until view.childCount).any { hasEntryField(view.getChildAt(it)) })

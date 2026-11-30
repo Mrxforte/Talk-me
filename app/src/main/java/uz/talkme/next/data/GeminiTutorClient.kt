@@ -20,7 +20,8 @@ class GeminiTutorClient(
     private val apiKey: String = "",
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS).callTimeout(45, TimeUnit.SECONDS).build(),
-    private val baseUrl: String = "https://generativelanguage.googleapis.com"
+    private val baseUrl: String = "https://generativelanguage.googleapis.com",
+    private val avatarProvider: () -> TutorAvatar = { TutorCatalog.items.first() }
 ) : TutorClient {
     override val isConfigured: Boolean get() = apiKey.isNotBlank()
     override suspend fun reply(model: String, history: List<Turn>): Reply {
@@ -29,7 +30,7 @@ class GeminiTutorClient(
         val request = Request.Builder()
             .url("$baseUrl/v1beta/models/$model:generateContent")
             .header("x-goog-api-key", apiKey)
-            .post(payload(history).toString().toRequestBody("application/json".toMediaType()))
+            .post(payload(history, avatarProvider()).toString().toRequestBody("application/json".toMediaType()))
             .build()
         return suspendCancellableCoroutine { continuation ->
             val call = client.newCall(request)
@@ -93,9 +94,9 @@ class GeminiTutorClient(
             return ChatFailure(issue, ApiDiagnostic(httpCode, status, reason))
         }
 
-        fun payload(history: List<Turn>): JSONObject = JSONObject().apply {
+        fun payload(history: List<Turn>, avatar: TutorAvatar = TutorCatalog.items.first()): JSONObject = JSONObject().apply {
             put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text",
-                "You are Lera, a friendly English conversation partner for an Uzbek-speaking learner. " +
+                "You are ${avatar.name}, a friendly ${avatar.role.lowercase(java.util.Locale.US)} conversation partner for an Uzbek-speaking learner. " +
                 "Respond to the learner's actual words. Speak clear, simple English. Keep replies to 1-3 short " +
                 "sentences, usually under 45 words. Ask one relevant follow-up question. Explain in Uzbek " +
                 "only when requested. Never invent words the learner said. No markdown or stage directions. " +

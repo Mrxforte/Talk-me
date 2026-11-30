@@ -7,7 +7,7 @@
 <TextView android:id="@+id/flowTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="13dp" android:text="Choose your AI Tutor" android:textSize="30sp" android:textStyle="bold" android:textColor="@color/text_primary"/>
 <TextView android:id="@+id/flowSubtitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Your original TalkMe robot is ready." android:textSize="15sp" android:lineSpacingExtra="3dp" android:textColor="@color/text_secondary"/>
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="24dp" android:padding="18dp" android:background="@drawable/bg_learning_card">
-<TextView android:id="@+id/flowHeroText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="The original robot stays your default; new character previews are future additions." android:textColor="@color/text_primary" android:textSize="16sp" android:lineSpacingExtra="4dp"/>
+<TextView android:id="@+id/flowHeroText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="21 full-body AI Tutor previews. Original robot conversation stays unchanged." android:textColor="@color/text_primary" android:textSize="16sp" android:lineSpacingExtra="4dp"/>
 
 </LinearLayout>
 <LinearLayout android:id="@+id/flowChoices" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:orientation="vertical"/>

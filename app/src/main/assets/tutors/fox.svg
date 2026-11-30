@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 780" width="360" height="780" role="img" aria-label="Foxy full-body animated design preview">
+<defs>
+  <radialGradient id="bg"><stop stop-color="#223747"/><stop offset="0.68" stop-color="#0B1928"/><stop offset="1" stop-color="#07141E"/></radialGradient>
+  <radialGradient id="glow"><stop stop-color="#D49AEE" stop-opacity=".42"/><stop offset="1" stop-color="#D49AEE" stop-opacity="0"/></radialGradient>
+  <linearGradient id="cloth" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#F5F1FF"/><stop offset=".28" stop-color="#D49AEE"/><stop offset=".75" stop-color="#35334E"/><stop offset="1" stop-color="#101B2B"/></linearGradient>
+  <linearGradient id="metal" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#FFFFFF"/><stop offset=".45" stop-color="#B9C4E3"/><stop offset="1" stop-color="#657591"/></linearGradient>
+  <radialGradient id="face"><stop stop-color="#FFE4D5"/><stop offset=".7" stop-color="#CE916F"/><stop offset="1" stop-color="#BF8779"/></radialGradient>
+  <linearGradient id="hair" x1="0" x2="1"><stop stop-color="#251E33"/><stop offset=".43" stop-color="#3F3042"/><stop offset=".8" stop-color="#67485D"/><stop offset="1" stop-color="#281E32"/></linearGradient>
+  <linearGradient id="visor" x1="0" y1="0" x2="0.6" y2="1"><stop stop-color="#101E33"/><stop offset=".6" stop-color="#091827"/><stop offset="1" stop-color="#30445A"/></linearGradient>
+  <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter>
+  <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
+  </defs>
+  <rect width="360" height="780" fill="url(#bg)"/>
+  <circle cx="180" cy="390" r="230" fill="url(#glow)"/>
+  <g opacity=".44" stroke="#D49AEE" stroke-width="3" fill="none"><path d="M20 710 Q180 635 340 710"/><ellipse cx="180" cy="695" rx="153" ry="28"/></g>
+  <ellipse cx="180" cy="690" rx="80" ry="12" fill="#000" opacity=".62" filter="url(#shadow)"/>
+  <ellipse cx="180" cy="689" rx="104" ry="17" fill="none" stroke="#D49AEE" stroke-width="2" opacity=".5"/>
+  <style>
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+  @keyframes wave{0%,100%{transform:rotate(0deg)}50%{transform:rotate(-9deg)}}
+  @keyframes blinker{0%,92%,96%,100%{transform:scaleY(1)}94%{transform:scaleY(.1)}}
+  #actor{animation:bob 3.6s ease-in-out infinite;transform-origin:180px 688px}
+  #handRight{animation:wave 2.9s ease-in-out infinite;transform-origin:246px 362px}
+  #eyes{animation:blinker 6s ease-in-out infinite;transform-origin:180px 210px}
+  </style>
+<g id="actor">
+ <path d="M123 485 L131 612 L166 618 L180 485 M184 485 L196 618 L231 610 L235 477" fill="url(#cloth)" stroke="#41395C" stroke-width="4"/>
+ <ellipse cx="148" cy="646" rx="30" ry="18" fill="url(#metal)"/><ellipse cx="217" cy="646" rx="30" ry="18" fill="url(#metal)"/>
+ <path d="M128 319 L235 319 Q253 419 233 499 L125 499Z" fill="url(#cloth)" stroke="#514270" stroke-width="6"/>
+ <path d="M128 330 Q85 377 113 460 M233 332 Q281 370 255 458" fill="none" stroke="url(#cloth)" stroke-width="23" stroke-linecap="round"/>
+ <path d="M106 455 L88 475 M260 454 L277 475" stroke="#D7D4FF" stroke-width="16" stroke-linecap="round"/>
+ <path d="M119 133 L93 72 L150 109 M210 108 L265 70 L244 152" fill="#D49AEE" stroke="#5F4786" stroke-width="7"/>
+ <path d="M112 105 Q177 54 246 115 Q275 211 226 287 Q187 324 133 289 Q75 235 112 105Z" fill="url(#cloth)" stroke="#5F477C" stroke-width="5"/>
+ <path d="M125 204 Q181 182 235 205 Q226 271 179 282 Q129 277 125 204Z" fill="#EDE9FF"/>
+ <g id="eyes"><path d="M131 199 Q147 184 165 205 M193 205 Q213 185 228 199" fill="none" stroke="#131F35" stroke-width="7" stroke-linecap="round"/></g>
+ <path d="M165 243 L193 243 L178 254Z" fill="#282442"/>
+ <path d="M161 267 Q177 278 196 265" fill="none" stroke="#282442" stroke-width="4"/>
+ <circle cx="104" cy="198" r="20" fill="url(#metal)" stroke="#D49AEE" stroke-width="5"/>
+ <circle cx="260" cy="198" r="20" fill="url(#metal)" stroke="#D49AEE" stroke-width="5"/>
+ <path d="M145 379 Q179 365 214 379" stroke="#D49AEE" stroke-width="5"/>
+ <path d="M245 466 Q322 450 317 543 Q294 578 247 543" fill="url(#cloth)" stroke="#5F4786" stroke-width="5"/>
+ </g>
+<text x="180" y="744" font-family="sans-serif" font-size="15" letter-spacing="4" text-anchor="middle" fill="#D49AEE" opacity=".7">TALKME</text>
+</svg>

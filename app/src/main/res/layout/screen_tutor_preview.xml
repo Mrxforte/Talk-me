@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/background"
+    android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="18dp" android:paddingBottom="14dp">
+    <TextView android:id="@+id/flowBack" android:layout_width="wrap_content"
+        android:layout_height="48dp" android:gravity="center_vertical"
+        android:text="‹   Back" android:textSize="17sp" android:textColor="@color/accent"
+        android:clickable="true" android:focusable="true"/>
+    <TextView android:id="@+id/flowTitle" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:text="AI Tutor"
+        android:textSize="28sp" android:textStyle="bold" android:textColor="@color/text_primary"/>
+    <TextView android:id="@+id/flowSubtitle" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:textSize="15sp"
+        android:paddingBottom="8dp" android:textColor="@color/text_secondary"/>
+    <WebView android:id="@+id/tutorWebPreview" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1"
+        android:contentDescription="Animated full body AI Tutor design preview"/>
+    <TextView android:id="@+id/tutorPreviewStatus" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:gravity="center"
+        android:textSize="12sp" android:padding="10dp" android:textColor="@color/text_secondary"/>
+    <LinearLayout android:id="@+id/flowChoices" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone"/>
+    <Button android:id="@+id/flowPrimary" android:layout_width="match_parent"
+        android:layout_height="56dp" android:background="@drawable/bg_learning_action"
+        android:text="Ustozni tanlash" android:textColor="@color/accent_text"
+        android:textAllCaps="false" android:textSize="17sp"/>
+</LinearLayout>

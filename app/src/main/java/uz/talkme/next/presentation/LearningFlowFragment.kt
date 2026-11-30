@@ -9,6 +9,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import android.webkit.WebView
+import uz.talkme.next.domain.TutorCatalog
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import uz.talkme.next.R
@@ -33,6 +35,7 @@ class LearningFlowFragment : Fragment() {
     private var level = "A1"
     private var goal = "Speaking"
     private var tutor = "TalkMe Robot"
+    private var previewTutorId = "talkme_robot"
     private var scenario = "At a café"
     private var lessonNumber = 0
     private var stageIndex = 0
@@ -61,12 +64,14 @@ class LearningFlowFragment : Fragment() {
             ?: if (currentSettings.onboarded) "home" else "welcome"
         stageIndex = savedInstanceState?.getInt("stage") ?: 0
         scenario = savedInstanceState?.getString("scenario") ?: "At a café"
+        previewTutorId = savedInstanceState?.getString("previewTutorId") ?: "talkme_robot"
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("screen", screen)
         outState.putInt("stage", stageIndex)
         outState.putString("scenario", scenario)
+        outState.putString("previewTutorId", previewTutorId)
         super.onSaveInstanceState(outState)
     }
 
@@ -91,6 +96,7 @@ class LearningFlowFragment : Fragment() {
         "goal" -> R.layout.screen_goal
         "home" -> R.layout.screen_home
         "characters" -> R.layout.screen_characters
+        "tutor_preview" -> R.layout.screen_tutor_preview
         "roleplay" -> R.layout.screen_roleplay
         "lessons" -> R.layout.screen_lessons
         "lesson" -> R.layout.screen_lesson
@@ -132,6 +138,7 @@ class LearningFlowFragment : Fragment() {
         "goal" -> "level"
         "home" -> "home"
         "characters", "roleplay", "lessons", "vocabulary", "progress", "profile" -> "home"
+        "tutor_preview" -> "characters"
         "settings", "achievements", "history" -> "profile"
         "lesson" -> "lessons"
         "reading", "listening", "speaking_handoff", "writing" -> "lesson"
@@ -278,14 +285,39 @@ class LearningFlowFragment : Fragment() {
                 primary.setOnClickListener { show("lessons") }
             }
             "characters" -> {
-                listOf("TalkMe Robot", "Emma", "Noah", "Sophia").forEach {
-                    option(it, if (it == "TalkMe Robot") "Available · Original full-screen AI Tutor"
-                        else "Preview only · Character not yet implemented", it == tutor) {
-                        if (it != "TalkMe Robot") status("Character preview only; original robot is available")
-                        else { tutor = it; persist(); populate() }
+                TutorCatalog.items.forEach { avatar ->
+                    option(avatar.symbol + "  " + avatar.name,
+                        avatar.role + " · " + avatar.ageGroup +
+                            (if (avatar.isOriginal) " · Original AI robot" else " · Animated preview"),
+                        avatar.name == tutor) {
+                        previewTutorId = avatar.id
+                        show("tutor_preview")
                     }
                 }
+                primary.text = "Original AI Tutor bilan suhbat"
                 primary.setOnClickListener { launchOriginalRobot() }
+            }
+            "tutor_preview" -> {
+                val avatar = TutorCatalog.byId(previewTutorId)
+                title.text = avatar.name
+                subtitle.text = avatar.role + " · " + avatar.ageGroup
+                screenView.findViewById<TextView>(R.id.tutorPreviewStatus)?.text =
+                    if (avatar.isOriginal) "Original TalkMe robot · existing AI chat preserved"
+                    else "Animated 2.5D design preview · AI chat integration pending"
+                screenView.findViewById<WebView>(R.id.tutorWebPreview)?.apply {
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    settings.javaScriptEnabled = false
+                    settings.allowFileAccess = true
+                    settings.domStorageEnabled = false
+                    loadUrl("file:///android_asset/tutors/" + avatar.id + ".svg")
+                }
+                primary.text = "Ustozni tanlash"
+                primary.setOnClickListener {
+                    tutor = avatar.name
+                    persist()
+                    show("characters")
+                    if (!avatar.isOriginal) status("Personaj tanlandi. Suhbatda hozircha original robot ishlaydi.")
+                }
             }
             "roleplay" -> {
                 listOf("At a café", "Airport & travel", "Hotel check-in", "Shopping",

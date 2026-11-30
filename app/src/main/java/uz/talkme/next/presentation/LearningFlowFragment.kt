@@ -76,9 +76,11 @@ class LearningFlowFragment : Fragment() {
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View {
-        screenView = inflater.inflate(layoutFor(screen), container, false)
+        val host = android.widget.FrameLayout(requireContext())
+        screenView = inflater.inflate(layoutFor(screen), host, false)
+        host.addView(screenView)
         populate()
-        return screenView
+        return host
     }
 
     private fun layoutFor(name: String): Int = when (name) {
@@ -188,6 +190,7 @@ class LearningFlowFragment : Fragment() {
     }
     private fun populate() {
         choices = screenView.findViewById(R.id.flowChoices)
+        choices.removeAllViews()
         val back = screenView.findViewById<TextView>(R.id.flowBack)
         back.visibility = if (screen == "welcome" || screen == "home") View.INVISIBLE else View.VISIBLE
         back.setOnClickListener { show(backDestination()) }

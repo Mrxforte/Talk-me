@@ -1,11 +1,11 @@
 package uz.talkme.next.presentation
 
 import android.content.Context
-import android.graphics.Typeface
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.LayoutInflater
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -16,292 +16,421 @@ import androidx.navigation.fragment.findNavController
 import uz.talkme.next.R
 
 /**
- * Native learning flow. The original ChatFragment, robot, splash drawable and launcher icon
- * are deliberately untouched. This is UI-only; no fake OAuth or lesson completion API.
+ * Dedicated XML screens for the learner experience.
+ *
+ * Keeps ChatFragment / original TalkMe robot and microphone screen untouched.
+ * Google/Telegram auth and AI grading are explicitly not simulated as successful.
  */
 class LearningFlowFragment : Fragment() {
-    private val languages = listOf(
-        "uz" to "O‘zbek", "en" to "English", "es" to "Español", "fr" to "Français",
-        "de" to "Deutsch", "it" to "Italiano", "ru" to "Русский",
-        "pt" to "Português", "ja" to "日本語", "tr" to "Türkçe",
-        "zh" to "中文", "ko" to "한국어", "ar" to "العربية"
+    private val languageOptions = listOf(
+        "uz" to "🇺🇿 O‘zbek", "en" to "🇬🇧 English", "es" to "🇪🇸 Español",
+        "fr" to "🇫🇷 Français", "de" to "🇩🇪 Deutsch", "it" to "🇮🇹 Italiano",
+        "ru" to "🇷🇺 Русский", "pt" to "🇵🇹 Português", "ja" to "🇯🇵 日本語",
+        "tr" to "🇹🇷 Türkçe", "zh" to "🇨🇳 中文", "ko" to "🇰🇷 한국어",
+        "ar" to "🇸🇦 العربية"
     )
-    private val stages = listOf("Reading", "Listening", "Speaking", "Writing")
-    private lateinit var root: LinearLayout
+    private val stages = listOf("reading", "listening", "speaking_handoff", "writing")
+    private val lessons = listOf(
+        "At a café", "Introductions", "Daily routines", "Shopping",
+        "Travel", "At work", "At the hotel", "Making friends"
+    )
     private var screen = "welcome"
-    private var stageIndex = 0
-    private var native = "uz"
-    private var target = "en"
+    private var nativeCode = "uz"
+    private var targetCode = "en"
     private var level = "A1"
     private var goal = "Speaking"
     private var tutor = "TalkMe Robot"
     private var scenario = "At a café"
-    private var answer = ""
+    private var lessonNumber = 0
+    private var stageIndex = 0
+    private var selectedAnswer: String? = null
+    private var writingText = ""
+    private var readCompleted = false
+    private var listenCompleted = false
+    private var spokeCompleted = false
+    private lateinit var choices: LinearLayout
+    private lateinit var screenView: View
+
+    private val prefs by lazy {
+        requireContext().getSharedPreferences("talkme_learning_ui", Context.MODE_PRIVATE)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val preferences = requireContext().getSharedPreferences("talkme_learning_ui", Context.MODE_PRIVATE)
-        native = preferences.getString("native", "uz") ?: "uz"
-        target = preferences.getString("target", "en") ?: "en"
-        level = preferences.getString("level", "A1") ?: "A1"
-        screen = savedInstanceState?.getString("flow_screen")
-            ?: if (preferences.getBoolean("onboarded", false)) "home" else "welcome"
-        stageIndex = savedInstanceState?.getInt("stage", 0) ?: 0
+        nativeCode = prefs.getString("native", "uz") ?: "uz"
+        targetCode = prefs.getString("target", "en") ?: "en"
+        level = prefs.getString("level", "A1") ?: "A1"
+        goal = prefs.getString("goal", "Speaking") ?: "Speaking"
+        tutor = prefs.getString("tutor", "TalkMe Robot") ?: "TalkMe Robot"
+        screen = savedInstanceState?.getString("screen")
+            ?: if (prefs.getBoolean("onboarded", false)) "home" else "welcome"
+        stageIndex = savedInstanceState?.getInt("stage") ?: 0
+        scenario = savedInstanceState?.getString("scenario") ?: "At a café"
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putString("flow_screen", screen)
+        outState.putString("screen", screen)
         outState.putInt("stage", stageIndex)
+        outState.putString("scenario", scenario)
         super.onSaveInstanceState(outState)
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View {
-        val view = inflater.inflate(R.layout.fragment_learning_flow, container, false)
-        root = view.findViewById(R.id.learningContent)
-        render()
-        return view
+        screenView = inflater.inflate(layoutFor(screen), container, false)
+        populate()
+        return screenView
+    }
+
+    private fun layoutFor(name: String): Int = when (name) {
+        "welcome" -> R.layout.screen_welcome
+        "intro_practice" -> R.layout.screen_intro_practice
+        "intro_robot" -> R.layout.screen_intro_robot
+        "intro_progress" -> R.layout.screen_intro_progress
+        "login" -> R.layout.screen_login
+        "signup" -> R.layout.screen_signup
+        "native" -> R.layout.screen_native
+        "target" -> R.layout.screen_target
+        "level" -> R.layout.screen_level
+        "goal" -> R.layout.screen_goal
+        "home" -> R.layout.screen_home
+        "characters" -> R.layout.screen_characters
+        "roleplay" -> R.layout.screen_roleplay
+        "lessons" -> R.layout.screen_lessons
+        "lesson" -> R.layout.screen_lesson
+        "reading" -> R.layout.screen_reading
+        "listening" -> R.layout.screen_listening
+        "speaking_handoff" -> R.layout.screen_speaking_handoff
+        "writing" -> R.layout.screen_writing
+        "complete" -> R.layout.screen_complete
+        "vocabulary" -> R.layout.screen_vocabulary
+        "progress" -> R.layout.screen_progress
+        "profile" -> R.layout.screen_profile
+        "settings" -> R.layout.screen_settings
+        "achievements" -> R.layout.screen_achievements
+        "history" -> R.layout.screen_history
+        else -> R.layout.screen_home
+    }
+
+    private fun show(name: String) {
+        screen = name
+        val parent = view as? ViewGroup ?: return
+        val replacement = layoutInflater.inflate(layoutFor(screen), parent, false)
+        val index = parent.indexOfChild(screenView)
+        if (index < 0) return
+        parent.removeViewAt(index)
+        parent.addView(replacement, index)
+        screenView = replacement
+        populate()
+    }
+
+    private fun backDestination(): String = when (screen) {
+        "welcome" -> "welcome"
+        "intro_practice" -> "welcome"
+        "intro_robot" -> "intro_practice"
+        "intro_progress" -> "intro_robot"
+        "login", "signup" -> "welcome"
+        "native" -> if (prefs.getBoolean("onboarded", false)) "settings" else "intro_progress"
+        "target" -> "native"
+        "level" -> "target"
+        "goal" -> "level"
+        "home" -> "home"
+        "characters", "roleplay", "lessons", "vocabulary", "progress", "profile" -> "home"
+        "settings", "achievements", "history" -> "profile"
+        "lesson" -> "lessons"
+        "reading", "listening", "speaking_handoff", "writing" -> "lesson"
+        "complete" -> "lessons"
+        else -> "home"
     }
 
     private fun color(id: Int) = ContextCompat.getColor(requireContext(), id)
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun option(title: String, description: String = "", selected: Boolean = false, click: () -> Unit) {
+        val item = layoutInflater.inflate(R.layout.item_learning_option, choices, false)
+        val heading = item.findViewById<TextView>(R.id.optionTitle)
+        heading.text = (if (selected) "✓  " else "") + title
+        heading.setTextColor(color(if (selected) R.color.accent else R.color.text_primary))
+        item.findViewById<TextView>(R.id.optionDescription).apply {
+            text = description
+            visibility = if (description.isBlank()) View.GONE else View.VISIBLE
+        }
+        item.setOnClickListener { click() }
+        choices.addView(item)
+    }
+    private fun status(message: String) =
+        Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
     private fun persist() {
-        requireContext().getSharedPreferences("talkme_learning_ui", Context.MODE_PRIVATE).edit()
-            .putString("native", native).putString("target", target).putString("level", level).apply()
+        prefs.edit().putString("native", nativeCode).putString("target", targetCode)
+            .putString("level", level).putString("goal", goal).putString("tutor", tutor).apply()
     }
-    private fun go(destination: String) { screen = destination; render() }
-    private fun label(value: String, size: Float = 16f, muted: Boolean = false, bold: Boolean = false): TextView =
-        TextView(requireContext()).apply {
-            text = value
-            textSize = size
-            setTextColor(color(if (muted) R.color.text_secondary else R.color.text_primary))
-            if (bold) setTypeface(null, Typeface.BOLD)
-            setPadding(0, dp(6), 0, dp(7))
-        }
-    private fun heading(title: String, subtitle: String = "") {
-        root.addView(label(title, 29f, bold = true))
-        if (subtitle.isNotEmpty()) root.addView(label(subtitle, 15f, muted = true))
-        gap(12)
-    }
-    private fun gap(height: Int) {
-        root.addView(View(requireContext()), LinearLayout.LayoutParams(1, dp(height)))
-    }
-    private fun option(title: String, description: String = "", selected: Boolean = false, action: () -> Unit) {
-        val item = layoutInflater.inflate(R.layout.item_learning_option, root, false)
-        val titleView = item.findViewById<TextView>(R.id.optionTitle)
-        val descriptionView = item.findViewById<TextView>(R.id.optionDescription)
-        titleView.text = (if (selected) "✓  " else "") + title
-        if (selected) {
-            titleView.setTextColor(color(R.color.accent))
-            titleView.setTypeface(null, Typeface.BOLD)
-        }
-        descriptionView.text = description
-        descriptionView.visibility = if (description.isEmpty()) View.GONE else View.VISIBLE
-        item.setOnClickListener { action() }
-        root.addView(item)
-    }
-    private fun button(title: String, action: () -> Unit) {
-        val button = layoutInflater.inflate(R.layout.item_learning_action, root, false) as android.widget.Button
-        button.text = title
-        button.setOnClickListener { action() }
-        root.addView(button)
-    }
-    private fun back(destination: String = "home") { option("←  Back") { go(destination) } }
-    private fun launchTutor() {
-        // Reuse the exact existing full-screen robot/Whisper/Gemini conversation destination.
+    private fun launchOriginalRobot() {
+        // The existing voiceChat destination remains the only full-screen speaking UI.
         findNavController().navigate(R.id.voiceChat)
     }
-    private fun render() {
-        if (!::root.isInitialized) return
-        root.removeAllViews()
+    private fun startLesson(index: Int) {
+        lessonNumber = index
+        scenario = lessons[index]
+        stageIndex = 0
+        selectedAnswer = null
+        readCompleted = false
+        listenCompleted = false
+        spokeCompleted = false
+        writingText = ""
+        show("lesson")
+    }
+    private fun advance() {
+        selectedAnswer = null
+        if (stageIndex == stages.lastIndex) {
+            prefs.edit().putInt("completed_lessons", prefs.getInt("completed_lessons", 0) + 1).apply()
+            show("complete")
+        } else {
+            stageIndex++
+            show(stages[stageIndex])
+        }
+    }
+    private fun populate() {
+        choices = screenView.findViewById(R.id.flowChoices)
+        val back = screenView.findViewById<TextView>(R.id.flowBack)
+        back.visibility = if (screen == "welcome" || screen == "home") View.INVISIBLE else View.VISIBLE
+        back.setOnClickListener { show(backDestination()) }
+        val title = screenView.findViewById<TextView>(R.id.flowTitle)
+        val subtitle = screenView.findViewById<TextView>(R.id.flowSubtitle)
+        val primary = screenView.findViewById<Button>(R.id.flowPrimary)
         when (screen) {
             "welcome" -> {
-                layoutInflater.inflate(R.layout.section_learning_welcome, root, true)
-                heading("TalkMe", "Learn languages through real conversations.")
-                option("Reading · Listening · Speaking · Writing", "Four connected skills in every lesson.") {}
-                button("Get started") { go("native") }
-                option("Sign in") { go("login") }
+                option("Already have an account?", "Google and Telegram sign-in options") { show("login") }
+                primary.setOnClickListener { show("intro_practice") }
             }
-            "login" -> {
-                heading("Welcome back", "Sign in to synchronize progress.")
-                option("Continue with Telegram", "Secure authentication requires the TalkMe server to be configured.") {
-                    Toast.makeText(requireContext(), "Telegram OAuth server integration pending", Toast.LENGTH_LONG).show()
+            "intro_practice" -> {
+                option("📖  Reading", "Understand a real-world conversation")
+                { show("intro_robot") }
+                option("🎧  Listening", "Build natural listening comprehension")
+                { show("intro_robot") }
+                primary.setOnClickListener { show("intro_robot") }
+            }
+            "intro_robot" -> {
+                option("🤖  Original TalkMe robot", "Full-screen AI conversation with one microphone")
+                { show("intro_progress") }
+                primary.setOnClickListener { show("intro_progress") }
+            }
+            "intro_progress" -> {
+                option("✦  Personalized lessons", "Daily learning and progress")
+                { show("native") }
+                primary.setOnClickListener { show("native") }
+            }
+            "login", "signup" -> {
+                option("✈  Continue with Telegram", "Requires secure Telegram login backend") {
+                    status("Telegram OAuth backend is not connected yet")
                 }
-                option("Continue with Google", "Authentication provider integration pending.") {
-                    Toast.makeText(requireContext(), "Google OAuth integration pending", Toast.LENGTH_LONG).show()
+                option("G  Continue with Google", "Requires Google authentication integration") {
+                    status("Google OAuth is not connected yet")
                 }
-                button("Continue without account") { go("native") }
+                option(if (screen == "login") "Create an account" else "Sign in instead") {
+                    show(if (screen == "login") "signup" else "login")
+                }
+                primary.setOnClickListener { show("native") }
             }
             "native", "target" -> {
-                val choosingNative = screen == "native"
-                heading(if (choosingNative) "Sizning tilingiz" else "O‘rganmoqchi bo‘lgan tilingiz",
-                    if (choosingNative) "Choose your interface language" else "Choose your learning language")
-                languages.forEach { (code, name) ->
-                    option(name, code.uppercase(), (if (choosingNative) native else target) == code) {
-                        if (choosingNative) native = code else target = code
+                val isNative = screen == "native"
+                languageOptions.forEach { (code, name) ->
+                    option(name, code.uppercase(), code == if (isNative) nativeCode else targetCode) {
+                        if (isNative) nativeCode = code else targetCode = code
                         persist()
-                        render()
+                        populate()
                     }
                 }
-                button("Continue") { go(if (choosingNative) "target" else "level") }
+                primary.setOnClickListener {
+                    if (!isNative && nativeCode == targetCode) {
+                        status("Choose a different language to learn")
+                    } else {
+                        show(if (isNative) "target" else "level")
+                    }
+                }
             }
             "level" -> {
-                heading("Choose your level", "Your lessons will follow this starting point.")
-                listOf("A0", "A1", "A2", "B1", "B2", "C1", "C2").forEach { item ->
-                    option(item, when (item) {
-                        "A0" -> "Absolute beginner"
-                        "A1", "A2" -> "Beginner / Elementary"
-                        "B1", "B2" -> "Intermediate / Upper intermediate"
-                        else -> "Advanced / Proficient"
-                    }, level == item) { level = item; persist(); render() }
+                listOf("A0", "A1", "A2", "B1", "B2", "C1", "C2").forEach {
+                    val description = when (it) {
+                        "A0" -> "Starting from zero"
+                        "A1" -> "Beginner"
+                        "A2" -> "Elementary"
+                        "B1" -> "Intermediate"
+                        "B2" -> "Upper intermediate"
+                        "C1" -> "Advanced"
+                        else -> "Proficiency"
+                    }
+                    option(it, description, it == level) { level = it; persist(); populate() }
                 }
-                button("Continue") { go("goal") }
+                primary.setOnClickListener { show("goal") }
             }
             "goal" -> {
-                heading("What's your goal?", "You can change this at any time.")
-                listOf("Speaking", "Travel", "Work", "Study", "Daily conversation", "Exams").forEach {
-                    option(it, selected = goal == it) { goal = it; render() }
+                listOf("Speaking", "Travel", "Work", "Study", "Daily conversations", "Exams").forEach {
+                    option(it, selected = goal == it) { goal = it; persist(); populate() }
                 }
-                button("Start learning") {
-                    requireContext().getSharedPreferences("talkme_learning_ui", Context.MODE_PRIVATE)
-                        .edit().putBoolean("onboarded", true).apply()
-                    go("home")
+                primary.setOnClickListener {
+                    prefs.edit().putBoolean("onboarded", true).apply()
+                    show("home")
                 }
             }
             "home" -> {
-                heading("TalkMe", "Your personalized language studio · $level")
-                option("🤖  AI Tutor", "Your existing full-screen robot conversation.") { launchTutor() }
-                option("🎭  Role Play", "Practice real-life situations.") { go("roleplay") }
-                option("👤  Choose AI Tutor", "Select your preferred teaching character.") { go("characters") }
-                option("📖  Lessons", "Reading → Listening → Speaking → Writing.") { go("lessons") }
-                option("📚  Vocabulary", "Build your own word list.") { go("vocabulary") }
-                option("📈  Progress", "View your learning journey.") { go("progress") }
-                option("⚙  Profile & Settings", "Languages, level, preferences.") { go("profile") }
+                title.text = "Hello! Welcome back"
+                subtitle.text = "Learn \u00b7 $level   |   ${languageOptions.find { it.first == targetCode }?.second ?: targetCode}"
+                screenView.findViewById<TextView>(R.id.flowLevelBadge)?.text = "$level  ·  LEVEL"
+                option("🤖  AI Tutor", "Talk with your existing full-screen robot") { launchOriginalRobot() }
+                option("🎭  Role Play", "Airport, café, hotel, shopping and work") { show("roleplay") }
+                option("✨  Choose Character", "Default: original TalkMe Robot") { show("characters") }
+                option("📚  Lessons", "Reading → Listening → Speaking → Writing") { show("lessons") }
+                option("🔤  Vocabulary", "Words and useful phrases") { show("vocabulary") }
+                option("📈  Progress", "Your learning milestones") { show("progress") }
+                option("👤  Profile", "Account and learning settings") { show("profile") }
+                primary.setOnClickListener { show("lessons") }
             }
             "characters" -> {
-                back()
-                heading("Choose AI Tutor", "Your original TalkMe robot is the default.")
                 listOf("TalkMe Robot", "Emma", "Noah", "Sophia").forEach {
-                    option(it, if (it == "TalkMe Robot") "Available · Original voice screen" else "Character preview · Not yet integrated",
-                        tutor == it) { tutor = it; render() }
+                    option(it, if (it == "TalkMe Robot") "Available · Original full-screen AI Tutor"
+                        else "Preview only · Character not yet implemented", it == tutor) {
+                        if (it != "TalkMe Robot") status("Character preview only; original robot is available")
+                        else { tutor = it; persist(); populate() }
+                    }
                 }
-                button("Talk with tutor") {
-                    if (tutor == "TalkMe Robot") launchTutor()
-                    else Toast.makeText(requireContext(), "This character is not integrated yet", Toast.LENGTH_SHORT).show()
-                }
+                primary.setOnClickListener { launchOriginalRobot() }
             }
             "roleplay" -> {
-                back()
-                heading("Choose a Role Play", "Learn through realistic scenarios.")
-                listOf("At a café", "Airport & travel", "Hotel check-in", "Shopping", "Job interview", "Meeting friends", "At the doctor").forEach {
-                    option(it, selected = scenario == it) { scenario = it; render() }
+                listOf("At a café", "Airport & travel", "Hotel check-in", "Shopping",
+                    "Job interview", "Meeting friends", "At the doctor").forEach {
+                    option(it, "Real-life AI conversation", scenario == it) {
+                        scenario = it
+                        populate()
+                    }
                 }
-                button("Practice with AI Tutor") {
-                    // The existing ChatFragment remains unmodified; scenario-specific prompting is future work.
-                    launchTutor()
-                }
+                option("Scenario setup", "AI Tutor currently uses its existing prompt; scenario prompts are not yet connected.")
+                { status("Scenario-specific AI prompts are not connected") }
+                primary.setOnClickListener { launchOriginalRobot() }
             }
             "lessons" -> {
-                back()
-                heading("Lessons", "Four skills per lesson. One continuous learning path.")
-                listOf("At a café", "Introducing yourself", "Daily routines", "Shopping", "Travel", "At work").forEachIndexed { index, item ->
-                    option("Lesson ${index + 1} · $item", "Reading · Listening · Speaking · Writing") {
-                        scenario = item
-                        stageIndex = 0
-                        go("lesson")
+                lessons.forEachIndexed { i, name ->
+                    option("0${i + 1}  ·  $name", "Reading · Listening · Speaking · Writing") {
+                        startLesson(i)
                     }
                 }
+                primary.setOnClickListener { startLesson(0) }
             }
             "lesson" -> {
-                back("lessons")
-                heading("Lesson · $scenario", "Complete all four skills in order.")
-                stages.forEachIndexed { index, stage ->
-                    option("${index + 1}. $stage",
-                        if (index == stageIndex) "Current step" else if (index < stageIndex) "Completed in this session" else "Next step",
-                        index == stageIndex) {
-                        if (index <= stageIndex) go("exercise")
+                title.text = scenario
+                subtitle.text = "Lesson ${lessonNumber + 1} · Four connected skills"
+                stages.forEachIndexed { index, name ->
+                    val completed = index < stageIndex
+                    option("${index + 1}. ${if (index == 2) "Speaking" else name.replaceFirstChar { it.uppercase() }}",
+                        if (completed) "Completed this session" else if (index == stageIndex) "Current step" else "Locked until previous step",
+                        completed || index == stageIndex) {
+                        if (index <= stageIndex) show(stages[index]) else status("Finish the previous skill first")
                     }
                 }
-                button("Continue · ${stages[stageIndex]}") { go("exercise") }
+                primary.text = "Continue · ${listOf("Reading", "Listening", "Speaking", "Writing")[stageIndex]}"
+                primary.setOnClickListener { show(stages[stageIndex]) }
             }
-            "exercise" -> {
-                back("lesson")
-                heading("${stages[stageIndex]} · $scenario", "Step ${stageIndex + 1} of 4")
-                when (stageIndex) {
-                    0 -> {
-                        root.addView(label("At a café, a customer asks the barista: “Could I have a cup of coffee, please?” The barista replies: “Of course!”", 18f))
-                        root.addView(label("What does the customer order?", 17f, bold = true))
-                        listOf("A cup of coffee", "A glass of juice", "A sandwich").forEach {
-                            option(it, selected = answer == it) { answer = it; render() }
-                        }
-                    }
-                    1 -> {
-                        root.addView(label("Listening practice", 19f, bold = true))
-                        root.addView(label("Audio exercises need localized lesson recordings. For now, read the dialogue and answer:", muted = true))
-                        root.addView(label("Customer: Could I have a cup of coffee, please?"))
-                        listOf("A cup of coffee", "A cup of tea", "A cake").forEach {
-                            option(it, selected = answer == it) { answer = it; render() }
-                        }
-                    }
-                    2 -> {
-                        root.addView(label("Speak with your existing AI Tutor robot.", 18f))
-                        button("Open full-screen speaking") { launchTutor() }
-                        root.addView(label("After speaking, return to the lesson to proceed.", muted = true))
-                    }
-                    else -> {
-                        root.addView(label("Write a polite request for a drink.", 18f))
-                        val edit = EditText(requireContext()).apply {
-                            hint = "Could I have..."
-                            setText(answer)
-                            setTextColor(color(R.color.text_primary))
-                            setHintTextColor(color(R.color.text_secondary))
-                            minLines = 3
-                        }
-                        root.addView(edit)
-                        button("Save writing") {
-                            answer = edit.text.toString()
-                            if (answer.isBlank()) Toast.makeText(requireContext(), "Write an answer first", Toast.LENGTH_SHORT).show()
-                            else finishStage()
-                        }
+            "reading", "listening" -> {
+                title.text = if (screen == "reading") "Reading · $scenario" else "Listening · $scenario"
+                val options = if (screen == "reading") listOf("A cup of coffee", "A glass of juice", "A sandwich")
+                    else listOf("A coffee", "A tea", "A cake")
+                if (screen == "listening") {
+                    // No audio is fabricated; this is explicitly a UI preview.
+                    screenView.findViewById<TextView>(R.id.flowAudioStatus)?.text =
+                        "♫   AUDIO NOT YET CONNECTED"
+                }
+                options.forEach {
+                    option(it, selected = selectedAnswer == it) { selectedAnswer = it; populate() }
+                }
+                primary.text = if (screen == "reading") "Check answer" else "Continue preview"
+                primary.setOnClickListener {
+                    if (selectedAnswer == null) status("Choose an answer")
+                    else if (selectedAnswer != options.first()) status("Try again. Read the conversation carefully.")
+                    else {
+                        if (screen == "reading") readCompleted = true else listenCompleted = true
+                        advance()
                     }
                 }
-                if (stageIndex != 3) button("Continue to next skill") { finishStage() }
+            }
+            "speaking_handoff" -> {
+                title.text = "Speaking · $scenario"
+                option("Full-screen TalkMe Robot", "Original 3D robot, transcript and one microphone") {
+                    launchOriginalRobot()
+                }
+                option("I've finished speaking", "Continue to writing after your conversation") {
+                    spokeCompleted = true
+                    advance()
+                }
+                primary.text = "Open the robot"
+                primary.setOnClickListener { launchOriginalRobot() }
+            }
+            "writing" -> {
+                title.text = "Writing · $scenario"
+                val edit = screenView.findViewById<EditText>(R.id.flowWritingInput)
+                edit.setText(writingText)
+                option("Example", "Could I have a cup of coffee, please?")
+                { status("Write your own polite request above") }
+                primary.setOnClickListener {
+                    writingText = edit.text.toString().trim()
+                    if (writingText.length < 8) status("Please write a complete sentence")
+                    else advance()
+                }
             }
             "complete" -> {
-                heading("Lesson complete!", "You visited Reading, Listening, Speaking and Writing.")
-                root.addView(label("This is UI progress only; graded results and server sync are not yet connected.", muted = true))
-                button("Back to lessons") { stageIndex = 0; go("lessons") }
-                option("Home") { go("home") }
+                title.text = "Lesson complete!"
+                option("✓  Reading", "Finished") {}
+                option("✓  Listening", "Preview activity finished") {}
+                option("✓  Speaking", "Marked as finished by learner") {}
+                option("✓  Writing", "Answer saved in this session") {}
+                option("Progress", "This is local UI progress, not an AI assessment") {}
+                primary.setOnClickListener { show("lessons") }
             }
             "vocabulary" -> {
-                back()
-                heading("Vocabulary", "Useful words for daily conversations.")
-                listOf("coffee — qahva", "please — iltimos", "order — buyurtma", "hello — salom").forEach { option(it) {} }
+                listOf("coffee" to "a popular drink", "please" to "polite request",
+                    "order" to "ask for food or drink", "barista" to "coffee shop worker",
+                    "could" to "a polite way to ask", "receipt" to "proof of payment").forEach {
+                    option(it.first, it.second) {}
+                }
+                primary.setOnClickListener { show("lessons") }
             }
             "progress" -> {
-                back()
-                heading("My progress", "Your learning overview.")
-                option("Level", level) {}
-                option("Current lesson", scenario) {}
-                option("Skills", "Reading · Listening · Speaking · Writing") {}
-                root.addView(label("Real progress and streaks will appear when lesson persistence is integrated.", muted = true))
+                val count = prefs.getInt("completed_lessons", 0)
+                option("Lessons completed", "$count") {}
+                option("Current level", level) {}
+                option("Reading", if (readCompleted) "Practiced this session" else "Ready to practice") {}
+                option("Listening", if (listenCompleted) "Practiced this session" else "Ready to practice") {}
+                option("Speaking", if (spokeCompleted) "Marked as practiced" else "Ready to practice") {}
+                option("Writing", "Practice with your lessons") {}
+                screenView.findViewById<android.widget.ProgressBar>(R.id.flowProgressBar)?.progress =
+                    (count * 10).coerceAtMost(100)
+                primary.setOnClickListener { show("lessons") }
             }
             "profile" -> {
-                back()
-                heading("Profile & Settings")
-                option("Native language", languages.firstOrNull { it.first == native }?.second ?: native) { go("native") }
-                option("Learning language", languages.firstOrNull { it.first == target }?.second ?: target) { go("target") }
-                option("Level", level) { go("level") }
-                option("AI Tutor", tutor) { go("characters") }
-                option("Role Play", scenario) { go("roleplay") }
-                option("Localization", "13 languages available for selection; full translations are in progress.") {}
-                option("Sign in", "Google / Telegram") { go("login") }
+                option("Learning language", languageOptions.find { it.first == targetCode }?.second ?: targetCode) { show("target") }
+                option("Native language", languageOptions.find { it.first == nativeCode }?.second ?: nativeCode) { show("native") }
+                option("My level", level) { show("level") }
+                option("Achievements", "Your milestones") { show("achievements") }
+                option("Learning history", "Recent activity") { show("history") }
+                option("Settings", "Preferences and account") { show("settings") }
+                primary.setOnClickListener { show("settings") }
+            }
+            "settings" -> {
+                option("App language", languageOptions.find { it.first == nativeCode }?.second ?: nativeCode) { show("native") }
+                option("Learning language", languageOptions.find { it.first == targetCode }?.second ?: targetCode) { show("target") }
+                option("Level", level) { show("level") }
+                option("AI Tutor", tutor) { show("characters") }
+                option("Account", "Google · Telegram") { show("login") }
+                option("Localization", "13 selectable languages; full interface translations are not complete") {}
+                option("Notifications", "Not yet connected") {}
+                primary.setOnClickListener { show("home") }
+            }
+            "achievements" -> {
+                option("🏆  First steps", "Start your learning path") {}
+                option("✦  Daily practice", "Keep learning day by day") {}
+                option("🎯  Four skills", "Complete a lesson") {}
+                primary.setOnClickListener { show("profile") }
+            }
+            "history" -> {
+                option("Completed lessons", prefs.getInt("completed_lessons", 0).toString()) {}
+                option("Lesson history sync", "Account sync integration pending") {}
+                primary.setOnClickListener { show("profile") }
             }
         }
-    }
-
-    private fun finishStage() {
-        answer = ""
-        if (stageIndex == stages.lastIndex) go("complete")
-        else { stageIndex++; go("lesson") }
     }
 }

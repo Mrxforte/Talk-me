@@ -10,6 +10,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
+import uz.talkme.next.domain.Phase
 import uz.talkme.next.domain.TutorCatalog
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
@@ -158,7 +161,7 @@ class LearningFlowFragment : Fragment() {
         )
         settingsRepository.save(currentSettings)
     }
-    private fun launchOriginalRobot() {
+    private fun launchSelectedTutor() {
         // The existing voiceChat destination remains the only full-screen speaking UI.
         findNavController().navigate(R.id.voiceChat)
     }
@@ -275,7 +278,7 @@ class LearningFlowFragment : Fragment() {
                 title.text = "Hello! Welcome back"
                 subtitle.text = "Learn \u00b7 $level   |   ${languageOptions.find { it.first == targetCode }?.second ?: targetCode}"
                 screenView.findViewById<TextView>(R.id.flowLevelBadge)?.text = "$level  ·  LEVEL"
-                option("🤖  AI Tutor", "Talk with your existing full-screen robot") { launchOriginalRobot() }
+                option("🤖  AI Tutor", "Talk with your existing full-screen robot") { launchSelectedTutor() }
                 option("🎭  Role Play", "Airport, café, hotel, shopping and work") { show("roleplay") }
                 option("✨  Choose Character", "Default: original TalkMe Robot") { show("characters") }
                 option("📚  Lessons", "Reading → Listening → Speaking → Writing") { show("lessons") }
@@ -285,45 +288,58 @@ class LearningFlowFragment : Fragment() {
                 primary.setOnClickListener { show("lessons") }
             }
             "characters" -> {
-                TutorCatalog.items.forEach { avatar ->
-                    option(avatar.symbol + "  " + avatar.name,
-                        avatar.role + " · " + avatar.ageGroup +
-                            (if (avatar.isOriginal) " · Original AI robot" else " · Animated preview"),
-                        avatar.name == tutor) {
-                        previewTutorId = avatar.id
-                        show("tutor_preview")
+                screenView.findViewById<WebView>(R.id.tutorGallery)?.apply {
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    settings.javaScriptEnabled = false
+                    settings.domStorageEnabled = false
+                    settings.allowFileAccess = true
+                    settings.allowFileAccessFromFileURLs = false
+                    settings.allowUniversalAccessFromFileURLs = false
+                    settings.blockNetworkLoads = true
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView?, request: WebResourceRequest?
+                        ): Boolean {
+                            val uri = request?.url ?: return true
+                            if (uri.scheme == "talkme" && uri.host == "tutor") {
+                                val id = uri.pathSegments.firstOrNull()
+                                if (id != null && TutorCatalog.items.any { it.id == id }) {
+                                    view?.post {
+                                        previewTutorId = id
+                                        show("tutor_preview")
+                                    }
+                                }
+                            }
+                            return true
+                        }
                     }
+                    loadDataWithBaseURL("file:///android_asset/tutors/",
+                        TutorGalleryHtml.build(tutor), "text/html", "UTF-8", null)
                 }
-                primary.text = "Original AI Tutor bilan suhbat"
-                primary.setOnClickListener { launchOriginalRobot() }
+                primary.text = "Tanlangan ustoz bilan suhbat"
+                primary.setOnClickListener { launchSelectedTutor() }
             }
             "tutor_preview" -> {
                 val avatar = TutorCatalog.byId(previewTutorId)
                 title.text = avatar.name
                 subtitle.text = avatar.role + " · " + avatar.ageGroup
                 screenView.findViewById<TextView>(R.id.tutorPreviewStatus)?.text =
-                    if (avatar.isOriginal) "Original TalkMe robot · existing AI chat preserved"
-                    else "Animated 2.5D design preview · AI chat integration pending"
+                    if (avatar.isOriginal) "Original TalkMe Robot · AI conversation"
+                    else "Full-body animated tutor · ${avatar.name} · Voice chat available"
                 screenView.findViewById<TutorCharacterView>(R.id.tutorOriginalRobotPreview)?.apply {
                     visibility = if (avatar.isOriginal) View.VISIBLE else View.GONE
                     animateWhileVisible(avatar.isOriginal)
                 }
-                screenView.findViewById<WebView>(R.id.tutorWebPreview)?.apply {
-                    visibility = if (avatar.isOriginal) View.GONE else View.VISIBLE
-                    if (!avatar.isOriginal) {
-                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                        settings.javaScriptEnabled = false
-                        settings.allowFileAccess = true
-                        settings.domStorageEnabled = false
-                        loadUrl("file:///android_asset/tutors/" + avatar.id + ".svg")
-                    }
+                screenView.findViewById<TutorAvatarStage>(R.id.tutorAvatarPreview)?.apply {
+                    display(avatar)
+                    update(Phase.IDLE, 0f)
+                    resumeStage()
                 }
-                primary.text = "Ustozni tanlash"
+                primary.text = "Tanlash va suhbatni boshlash"
                 primary.setOnClickListener {
                     tutor = avatar.name
                     persist()
-                    show("characters")
-                    if (!avatar.isOriginal) status("Personaj tanlandi. Suhbatda hozircha original robot ishlaydi.")
+                    launchSelectedTutor()
                 }
             }
             "roleplay" -> {
@@ -336,7 +352,7 @@ class LearningFlowFragment : Fragment() {
                 }
                 option("Scenario setup", "AI Tutor currently uses its existing prompt; scenario prompts are not yet connected.")
                 { status("Scenario-specific AI prompts are not connected") }
-                primary.setOnClickListener { launchOriginalRobot() }
+                primary.setOnClickListener { launchSelectedTutor() }
             }
             "lessons" -> {
                 lessons.forEachIndexed { i, name ->
@@ -385,14 +401,14 @@ class LearningFlowFragment : Fragment() {
             "speaking_handoff" -> {
                 title.text = "Speaking · $scenario"
                 option("Full-screen TalkMe Robot", "Original 3D robot, transcript and one microphone") {
-                    launchOriginalRobot()
+                    launchSelectedTutor()
                 }
                 option("I've finished speaking", "Continue to writing after your conversation") {
                     spokeCompleted = true
                     advance()
                 }
                 primary.text = "Open the robot"
-                primary.setOnClickListener { launchOriginalRobot() }
+                primary.setOnClickListener { launchSelectedTutor() }
             }
             "writing" -> {
                 title.text = "Writing · $scenario"

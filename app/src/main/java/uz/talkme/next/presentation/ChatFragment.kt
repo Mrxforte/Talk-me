@@ -23,6 +23,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.ImageView
+import uz.talkme.next.data.AndroidLearnerPreferences
+import uz.talkme.next.domain.TutorAvatar
+import uz.talkme.next.domain.TutorCatalog
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,6 +56,7 @@ class ChatFragment : Fragment() {
     private val model: ChatViewModel by viewModels()
     private var renderedHistorySignature = ""
     private var pendingPronunciationMic = false
+    private var selectedTutor: TutorAvatar = TutorCatalog.items.first()
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val wasPractice = pendingPronunciationMic
@@ -70,6 +74,14 @@ class ChatFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        val selectedName = AndroidLearnerPreferences(requireContext()).load().tutor
+        selectedTutor = TutorCatalog.byName(selectedName)
+        binding.character.visibility = if (selectedTutor.isOriginal) View.VISIBLE else View.GONE
+        binding.tutorAvatarStage.display(selectedTutor)
+        binding.assistantHeadAvatar.visibility = if (selectedTutor.isOriginal) View.VISIBLE else View.GONE
+        binding.selectedTutorBadge.visibility = if (selectedTutor.isOriginal) View.GONE else View.VISIBLE
+        binding.selectedTutorBadge.text = selectedTutor.symbol
+        binding.selectedTutorBadge.contentDescription = selectedTutor.name
         binding.assistantText.movementMethod = LinkMovementMethod.getInstance()
         binding.assistantText.highlightColor = ContextCompat.getColor(requireContext(), R.color.transparent)
         binding.userText.movementMethod = LinkMovementMethod.getInstance()
@@ -96,10 +108,14 @@ class ChatFragment : Fragment() {
         }
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                binding.character.animateWhileVisible(true)
+                binding.character.animateWhileVisible(selectedTutor.isOriginal)
+                binding.tutorAvatarStage.resumeStage()
                 model.introduce(getString(R.string.welcome_explanation))
                 try { model.state.collect(::render) }
-                finally { _binding?.character?.animateWhileVisible(false) }
+                finally {
+                    _binding?.character?.animateWhileVisible(false)
+                    _binding?.tutorAvatarStage?.pauseStage()
+                }
             }
         }
     }
@@ -125,6 +141,7 @@ class ChatFragment : Fragment() {
     private fun render(state: ChatState) {
         val ui = _binding ?: return
         ui.character.update(state.phase, state.level)
+        ui.tutorAvatarStage.update(state.phase, state.level)
         ui.details.visibility = if (state.issue == null) View.GONE else View.VISIBLE
         state.issue?.let { issue ->
             val label = getString(when (issue) {
@@ -317,11 +334,13 @@ class ChatFragment : Fragment() {
     override fun onPause() {
         model.stop()
         _binding?.character?.animateWhileVisible(false)
+        _binding?.tutorAvatarStage?.pauseStage()
         super.onPause()
     }
 
     override fun onDestroyView() {
         binding.character.animateWhileVisible(false)
+        binding.tutorAvatarStage.release()
         _binding = null
         super.onDestroyView()
     }

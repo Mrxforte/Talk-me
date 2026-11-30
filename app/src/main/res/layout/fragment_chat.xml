@@ -12,6 +12,14 @@
         android:contentDescription="@string/character_description"
         android:importantForAccessibility="no" />
 
+    <!-- Alternate chosen full-body tutor, rendered only when not the original robot. -->
+    <uz.talkme.next.presentation.TutorAvatarStage
+        android:id="@+id/tutorAvatarStage"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone"
+        android:importantForAccessibility="no" />
+
     <TextView
         android:id="@+id/details"
         style="@style/Caption"
@@ -196,6 +204,15 @@
                     android:background="@color/transparent"
                     android:paddingTop="3dp"
                     android:paddingBottom="5dp">
+
+                    <TextView
+                        android:id="@+id/selectedTutorBadge"
+                        android:layout_width="54dp"
+                        android:layout_height="54dp"
+                        android:gravity="center"
+                        android:textSize="27sp"
+                        android:visibility="gone"
+                        android:contentDescription="@string/assistant" />
 
                     <ImageView
                         android:id="@+id/assistantHeadAvatar"

@@ -42,6 +42,38 @@ class TutorAvatarStage @JvmOverloads constructor(
     private var lastViseme: Viseme? = null
     private var lastLevel = -1f
     private var lastSent = 0L
+    private var animating = false
+    private var motionStart = SystemClock.uptimeMillis()
+    private val robotMotionTicker = object : Runnable {
+        override fun run() {
+            if (!animating) return
+            if (ready && phase == Phase.IDLE && avatar != null) {
+                // Identical idle workout and breathing timing from the ORIGINAL robot.
+                val seconds = ((SystemClock.uptimeMillis() - motionStart) / 1000f)
+                    .coerceAtLeast(0f)
+                val motion = TutorCharacterView.computeIdleRandomVariation(seconds)
+                val sample = JSONObject().apply {
+                    put("behaviorId", motion.behaviorId)
+                    put("torsoTilt", motion.torsoTiltOffsetDeg.toDouble())
+                    put("pelvisShift", motion.pelvisShiftXFraction.toDouble())
+                    put("squatCompress", motion.squatCompress.toDouble())
+                    put("leftSwing", motion.leftArmSwingOffsetDeg.toDouble())
+                    put("rightSwing", motion.rightArmSwingOffsetDeg.toDouble())
+                    put("leftRaise", motion.idleLeftArmRaiseTarget.toDouble())
+                    put("rightRaise", motion.idleRightArmRaiseTarget.toDouble())
+                    put("headRoll", motion.headRollOffsetDeg.toDouble())
+                    put("headYaw", motion.headYawOffsetDeg.toDouble())
+                    put("leftShoulder", motion.leftShoulderExtraYFraction.toDouble())
+                    put("rightShoulder", motion.rightShoulderExtraYFraction.toDouble())
+                    put("eyeSquint", motion.eyeSquintAmount.toDouble())
+                }
+                renderer?.evaluateJavascript(
+                    "window.talkmeRig&&window.talkmeRig.setRobotMotion($sample)", null
+                )
+            }
+            postDelayed(this, 120L)
+        }
+    }
     private val script by lazy {
         context.assets.open("tutors/tutor_rig.js").bufferedReader().use { it.readText() }
     }
@@ -60,6 +92,7 @@ class TutorAvatarStage @JvmOverloads constructor(
         ready = false
         manualEmotion = null
         lastPhase = null
+        motionStart = SystemClock.uptimeMillis()
         val web = renderer ?: newWebView().also {
             renderer = it
             addView(it, LayoutParams(LayoutParams.MATCH_PARENT,LayoutParams.MATCH_PARENT))
@@ -89,15 +122,22 @@ class TutorAvatarStage @JvmOverloads constructor(
         send(true)
     }
     fun resumeStage() {
+        animating = true
+        removeCallbacks(robotMotionTicker)
+        post(robotMotionTicker)
         renderer?.onResume()
         renderer?.evaluateJavascript("window.talkmeRig&&window.talkmeRig.pause(false)",null)
         send(true)
     }
     fun pauseStage() {
+        animating = false
+        removeCallbacks(robotMotionTicker)
         renderer?.evaluateJavascript("window.talkmeRig&&window.talkmeRig.pause(true)",null)
         renderer?.onPause()
     }
     fun release() {
+        animating = false
+        removeCallbacks(robotMotionTicker)
         ready = false
         avatar = null
         manualEmotion = null
@@ -135,13 +175,21 @@ class TutorAvatarStage @JvmOverloads constructor(
                     renderer !== view || avatar==null) return
                 val page = view ?: return
                 page.evaluateJavascript(script) {
-                    if (renderer === page) {
-                        ready = true
-                        lastPhase = null
-                        lastEmotion = -1
-                        lastViseme = null
-                        page.alpha = 1f
-                        send(true)
+                    if (renderer !== page) return@evaluateJavascript
+                    val selected = avatar ?: return@evaluateJavascript
+                    val avatarId = JSONObject.quote(selected.id)
+                    val age = JSONObject.quote(selected.ageGroup)
+                    page.evaluateJavascript(
+                        "window.talkmeRig&&window.talkmeRig.setProfile($avatarId,$age)"
+                    ) {
+                        if (renderer === page) {
+                            ready = true
+                            lastPhase = null
+                            lastEmotion = -1
+                            lastViseme = null
+                            page.alpha = 1f
+                            send(true)
+                        }
                     }
                 }
             }

@@ -100,6 +100,8 @@
   var face = head || actor;
   var eyes = document.getElementById('eyes');
   var handRight = document.getElementById('handRight');
+  if(handRight)handRight.style.animation='none';
+  if(eyes)eyes.style.animation='none';
   var brow = make('g', {'id':'browRig'}, face);
   make('path', {'d':'M133 184 Q151 175 169 185', 'stroke':'#483045',
     'stroke-width':'4', 'fill':'none', 'stroke-linecap':'round'}, brow);
@@ -243,6 +245,16 @@
             rightDeg=-1.7*Math.sin(t*.8);
         }
       }
+    }
+    // Shared native robot motions drive the subtle base posture for EVERY tutor.
+    // Profession/age-specific gestures are added on top, rather than replacing
+    // the actual robot's breathing, head, shoulder and foot-anchored posture.
+    if(robot && job!=='athlete') {
+      torsoLean+=robot.torsoTilt*.18;
+      tilt+=robot.headRoll*.12;
+      leftDeg+=robot.leftSwing*.15;
+      rightDeg+=robot.rightSwing*.15;
+      bend+=robot.squatCompress*(job==='senior'?.18:.32);
     }
     // Older tutors use smaller, slower joint amplitudes; children are more lively.
     var ageFactor=job==='senior'?.52:job==='athlete'?1.12:1;

@@ -3,6 +3,8 @@ package uz.talkme.next.data
 import uz.talkme.next.domain.Reply
 import uz.talkme.next.domain.Turn
 import uz.talkme.next.domain.TutorClient
+import uz.talkme.next.domain.TutorAvatar
+import uz.talkme.next.domain.TutorCatalog
 import java.util.Locale
 
 /**
@@ -10,13 +12,15 @@ import java.util.Locale
  * Generates natural, context-aware English replies to any user utterance so both user speech (via System STT)
  * and robot responses (via System TTS) appear in the chat history and play out loud immediately.
  */
-class LocalTutorClient : TutorClient {
+class LocalTutorClient(
+    private val profileProvider: () -> TutorAvatar = { TutorCatalog.items.first() }
+) : TutorClient {
     override val isConfigured: Boolean = true
 
     override suspend fun reply(model: String, history: List<Turn>): Reply {
         val lastUserTurn = history.lastOrNull { it.role == "user" }?.text?.trim().orEmpty()
         val previousModelReplies = history.filter { it.role == "model" }.map { it.text }.toSet()
-        val responseText = buildConversationalReply(lastUserTurn, history.size, previousModelReplies)
+        val responseText = buildConversationalReply(lastUserTurn, history.size, previousModelReplies, profileProvider())
         return Reply(text = responseText, inputTokens = 0L, outputTokens = 0L)
     }
 
@@ -34,7 +38,8 @@ class LocalTutorClient : TutorClient {
         internal fun buildConversationalReply(
             userText: String,
             turnCount: Int,
-            previousReplies: Set<String> = emptySet()
+            previousReplies: Set<String> = emptySet(),
+            avatar: TutorAvatar = TutorCatalog.items.first()
         ): String {
             if (userText.isBlank()) {
                 return "I am listening! Tell me anything in English, and let us practice together."
@@ -63,7 +68,11 @@ class LocalTutorClient : TutorClient {
             }
 
             if (lower.contains("what is your name") || lower.contains("who are you")) {
-                candidates += "I am TalkMe, your 3D English speaking partner! My job is to chat with you every day so you feel confident speaking English. What should we talk about next?"
+                candidates += if (avatar.isOriginal) {
+                    "I am TalkMe, your 3D English speaking partner! My job is to chat with you every day so you feel confident speaking English. What should we talk about next?"
+                } else {
+                    "I am ${avatar.name}, your ${avatar.role.lowercase(Locale.US)} tutor on TalkMe! I am happy to practice real conversations with you. What would you like to learn today?"
+                }
             }
 
             if (lower.contains("english") || lower.contains("learn") || lower.contains("practice") || lower.contains("speak")) {

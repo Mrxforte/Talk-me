@@ -14,6 +14,11 @@ class TutorCatalogTest {
         assertTrue(TutorCatalog.items.first().isOriginal)
         assertFalse(TutorCatalog.items[1].isOriginal)
     }
+    @Test fun selectedTutorNameResolvesToUniqueId() {
+        assertEquals("doctor", TutorCatalog.byName("Dr. Mia").id)
+        assertEquals("talkme_robot", TutorCatalog.byName("unknown").id)
+        assertEquals("fox", TutorCatalog.byId("fox").id)
+    }
     @Test fun brandDoesNotContainOldPlaceholder() {
         assertTrue(TutorCatalog.items.none { it.name.contains("Menag", ignoreCase = true) })
     }

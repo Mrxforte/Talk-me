@@ -12,6 +12,7 @@ import uz.talkme.next.audio.SystemSpeechInput
 import uz.talkme.next.domain.SpeechInput
 import uz.talkme.next.domain.SpeechOutput
 import uz.talkme.next.domain.TutorClient
+import uz.talkme.next.domain.TutorCatalog
 
 @Module
 @InstallIn(ViewModelComponent::class)
@@ -23,5 +24,9 @@ object VoiceModule {
     fun output(@ApplicationContext context: Context): SpeechOutput = LocalSpeechOutput(context)
 
     @Provides @ViewModelScoped
-    fun tutor(): TutorClient = LocalTutorClient()
+    fun tutor(@ApplicationContext context: Context): TutorClient =
+        LocalTutorClient {
+            val selected = AndroidLearnerPreferences(context).load().tutor
+            TutorCatalog.byName(selected)
+        }
 }

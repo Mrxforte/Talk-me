@@ -35,4 +35,6 @@ object TutorCatalog {
         TutorAvatar("fox", "Foxy", "Playful Language Buddy", "All ages", "#D49AEE", "FOX", "🦊", "Mascot")
     )
     fun byId(id: String): TutorAvatar = items.firstOrNull { it.id == id } ?: items.first()
+    fun byName(name: String): TutorAvatar = items.firstOrNull { it.name == name }
+        ?: items.firstOrNull { it.id == name } ?: items.first()
 }

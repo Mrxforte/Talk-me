@@ -84,6 +84,56 @@
       legs.style.animation='none';
     }
   }
+  // Foxy has no human SVG comments: give the mascot its own physical limbs,
+  // with the same robot-inspired shoulder and ankle pivots.
+  if(!segment && /fox/i.test(svg.getAttribute('aria-label')||'')){
+    var fox=Array.prototype.slice.call(actor.children);
+    if(fox.length>=15) {
+      var ns=NS;
+      var legG=document.createElementNS(ns,'g');legG.id='legsRig';
+      actor.insertBefore(legG,fox[0]);
+      var ll=document.createElementNS(ns,'g');ll.id='leftLegRig';
+      var rr=document.createElementNS(ns,'g');rr.id='rightLegRig';
+      legG.appendChild(ll);legG.appendChild(rr);
+      function fxpath(d,parent) {
+        var x=document.createElementNS(ns,'path');
+        x.setAttribute('d',d);x.setAttribute('fill','url(#cloth)');
+        x.setAttribute('stroke','#41395C');x.setAttribute('stroke-width','4');
+        parent.appendChild(x);
+      }
+      fxpath('M123 485 L131 612 L166 618 L180 485Z',ll);
+      fxpath('M184 485 L196 618 L231 610 L235 477Z',rr);
+      ll.appendChild(fox[1]);rr.appendChild(fox[2]);
+      actor.removeChild(fox[0]);
+      legs=legG;legLeft=ll;legRight=rr;
+      var ug=document.createElementNS(ns,'g');ug.id='upperRig';
+      actor.insertBefore(ug,fox[3]);ug.appendChild(fox[3]);
+      var la=document.createElementNS(ns,'g');la.id='leftArmRig';
+      var ra=document.createElementNS(ns,'g');ra.id='handRight';
+      ug.appendChild(la);ug.appendChild(ra);
+      function armPath(d,p){
+        var x=document.createElementNS(ns,'path');
+        x.setAttribute('d',d);x.setAttribute('fill','none');
+        x.setAttribute('stroke','url(#cloth)');x.setAttribute('stroke-width','23');
+        x.setAttribute('stroke-linecap','round');p.appendChild(x);
+      }
+      armPath('M128 330 Q85 377 113 460',la);
+      armPath('M233 332 Q281 370 255 458',ra);
+      actor.removeChild(fox[4]);
+      var paw=document.createElementNS(ns,'path');
+      paw.setAttribute('d','M106 455 L88 475');paw.setAttribute('stroke','#D7D4FF');
+      paw.setAttribute('stroke-width','16');paw.setAttribute('stroke-linecap','round');la.appendChild(paw);
+      var paw2=paw.cloneNode(true);paw2.setAttribute('d','M260 454 L277 475');ra.appendChild(paw2);
+      actor.removeChild(fox[5]);
+      var hg=document.createElementNS(ns,'g');hg.id='headRig';
+      actor.insertBefore(hg,fox[6]);
+      [fox[6],fox[7],fox[8],fox[9],fox[10],fox[11],fox[12],fox[13]].forEach(function(x){hg.appendChild(x);});
+      leftArm=la;upper=ug;torso=ug;handRight=ra;head=hg;
+      var tail=document.createElementNS(ns,'g');tail.id='tailRig';
+      actor.insertBefore(tail,fox[15]);tail.appendChild(fox[15]);
+      origin(tail,245,490);
+    }
+  }
   if(handRight)handRight.style.animation='none';
   if(eyes)eyes.style.animation='none';
   var eyeLids=document.getElementById('eyes');

@@ -180,4 +180,27 @@
     <color name="pro_voice_card">#0E3729</color>
     <color name="pro_voice_text">#F5FFF8</color>
     <color name="pro_voice_mint">#9CF5C7</color>
+
+    <!-- AI Robot / Tutor Color Tokens -->
+    <color name="background">#0B141D</color>
+    <color name="surface">#182C35</color>
+    <color name="text_primary">#E8FFF6</color>
+    <color name="text_secondary">#A6C8C3</color>
+    <color name="accent">#5EFFD0</color>
+    <color name="accent_text">#071C18</color>
+    <color name="danger">#F7A8A2</color>
+    <color name="orb_edge">#287C69</color>
+    <color name="orb_center">#A5FFE6</color>
+    <color name="orb_deep">#0C5446</color>
+    <color name="orb_ribbon">#DEF9EC</color>
+    <color name="transparent">#00000000</color>
+    <color name="control_end">#603F3B</color>
+    <color name="control_ripple">#26FFFFFF</color>
+    <color name="visor_dark">#0D1A23</color>
+    <color name="score_good">#5EFFD0</color>
+    <color name="score_good_bg">#335EFFD0</color>
+    <color name="score_fair">#FFD166</color>
+    <color name="score_fair_bg">#33FFD166</color>
+    <color name="score_low">#FF7B72</color>
+    <color name="score_low_bg">#33FF7B72</color>
 </resources>

@@ -101,4 +101,9 @@
         android:id="@+id/geminiChatbotFragment"
         android:name="com.example.feature.experimental.GeminiChatbotFragment"
         android:label="@string/chatbot_screen_title" />
+
+    <fragment
+        android:id="@+id/chatFragment"
+        android:name="uz.talkme.next.presentation.ChatFragment"
+        android:label="@string/partner" />
 </navigation>

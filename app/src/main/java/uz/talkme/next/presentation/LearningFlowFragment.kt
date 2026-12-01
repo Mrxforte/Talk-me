@@ -44,6 +44,9 @@ class LearningFlowFragment : Fragment() {
     private var stageIndex = 0
     private var selectedAnswer: String? = null
     private var writingText = ""
+    private var flashcardIndex = 0
+    private var flashcardRevealed = false
+    private var selectedGrammarTopic = 0
     private var readCompleted = false
     private var listenCompleted = false
     private var spokeCompleted = false
@@ -109,6 +112,9 @@ class LearningFlowFragment : Fragment() {
         "writing" -> R.layout.screen_writing
         "complete" -> R.layout.screen_complete
         "vocabulary" -> R.layout.screen_vocabulary
+        "flashcards" -> R.layout.screen_flashcards
+        "grammar" -> R.layout.screen_grammar
+        "courses" -> R.layout.screen_courses
         "progress" -> R.layout.screen_progress
         "profile" -> R.layout.screen_profile
         "settings" -> R.layout.screen_settings
@@ -148,7 +154,7 @@ class LearningFlowFragment : Fragment() {
         "level" -> "target"
         "goal" -> "level"
         "home" -> "home"
-        "characters", "roleplay", "lessons", "vocabulary", "progress", "profile" -> "home"
+        "characters", "roleplay", "courses", "lessons", "vocabulary", "flashcards", "grammar", "progress", "profile" -> "home"
         "tutor_preview" -> "characters"
         "settings", "achievements", "history" -> "profile"
         "lesson" -> "lessons"
@@ -160,6 +166,8 @@ class LearningFlowFragment : Fragment() {
     private fun option(title: String, description: String = "", selected: Boolean = false, click: () -> Unit) {
         optionRenderer.add(title, description, selected, click)
     }
+    private fun lockedOption(title: String, description: String) =
+        optionRenderer.addLocked(title, description) { status("🔒 This course is locked. Choose your starting level in Profile.") }
     private fun status(message: String) =
         Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
     private fun persist() {
@@ -289,7 +297,10 @@ class LearningFlowFragment : Fragment() {
                 option("🤖  AI Tutor", "Full-screen speaking · $tutor") { launchSelectedTutor() }
                 option("🎭  Role Play", "Airport, café, hotel, shopping and work") { show("roleplay") }
                 option("✨  Choose Character", "Selected tutor: $tutor") { show("characters") }
+                option("🗺  Courses · A0–C2", "Your level and locked courses") { show("courses") }
                 option("📚  Lessons", "Reading → Listening → Speaking → Writing") { show("lessons") }
+                option("📘  Grammar", "Explanations and examples") { show("grammar") }
+                option("🃏  Flashcards", "Tap to reveal and practice vocabulary") { show("flashcards") }
                 option("🔤  Vocabulary", "Words and useful phrases") { show("vocabulary") }
                 option("📈  Progress", "Your learning milestones") { show("progress") }
                 option("👤  Profile", "Account and learning settings") { show("profile") }
@@ -362,13 +373,37 @@ class LearningFlowFragment : Fragment() {
                 { status("Scenario-specific AI prompts are not connected") }
                 primary.setOnClickListener { launchSelectedTutor() }
             }
-            "lessons" -> {
-                lessons.forEachIndexed { i, name ->
-                    option("0${i + 1}  ·  $name", "Reading · Listening · Speaking · Writing") {
-                        startLesson(i)
+            "courses" -> {
+                title.text = "Courses · A0–C2"
+                subtitle.text = "Your selected learning level: $level. Other courses stay locked until their curriculum is available."
+                LearningCatalog.levels.forEach { course ->
+                    val name = when (course) {
+                        "A0" -> "Starter"; "A1" -> "Beginner"; "A2" -> "Elementary"
+                        "B1" -> "Intermediate"; "B2" -> "Upper intermediate"
+                        "C1" -> "Advanced"; else -> "Proficiency"
+                    }
+                    if (course == level) {
+                        option("🔓  $course · $name", "Your current course · open sample lessons") { show("lessons") }
+                    } else {
+                        lockedOption("$course · $name", "Locked · select this as your level to explore when content is ready")
                     }
                 }
-                primary.setOnClickListener { startLesson(0) }
+                primary.text = "Open my lessons"
+                primary.setOnClickListener { show("lessons") }
+            }
+            "lessons" -> {
+                title.text = "$level · Lessons"
+                subtitle.text = "Sample lessons. Complete each lesson's four skills to unlock the next."
+                val completeCount = settingsRepository.load().completedLessons
+                lessons.forEachIndexed { i, name ->
+                    if (i <= completeCount) {
+                        option("${i + 1}  ·  $name",
+                            if (i < completeCount) "Completed · review anytime" else "Available · Reading → Listening → Speaking → Writing") {
+                            startLesson(i)
+                        }
+                    } else lockedOption("${i + 1}  ·  $name", "Finish the previous lesson first")
+                }
+                primary.setOnClickListener { startLesson(completeCount.coerceIn(0, lessons.lastIndex)) }
             }
             "lesson" -> {
                 title.text = scenario
@@ -447,6 +482,57 @@ class LearningFlowFragment : Fragment() {
                 }
                 primary.setOnClickListener { show("lessons") }
             }
+            "flashcards" -> {
+                val cards = listOf(
+                    "coffee" to "a drink made from roasted beans",
+                    "please" to "a word used to make requests polite",
+                    "receipt" to "written proof of payment",
+                    "barista" to "a person who prepares coffee",
+                    "could" to "a modal verb for polite requests",
+                    "order" to "to request food, drink, or goods"
+                )
+                flashcardIndex = flashcardIndex.coerceIn(0, cards.lastIndex)
+                val (front, back) = cards[flashcardIndex]
+                title.text = "Flashcards · ${flashcardIndex + 1}/${cards.size}"
+                subtitle.text = "Tap the card to reveal its meaning. Practice offline."
+                screenView.findViewById<TextView>(R.id.flowHeroText)?.text =
+                    if (flashcardRevealed) "$front — $back" else front
+                option(if (flashcardRevealed) "Hide answer" else "Reveal answer", "Flip this card") {
+                    flashcardRevealed = !flashcardRevealed
+                    populate()
+                }
+                option("Previous card", "Go back one card") {
+                    flashcardIndex = (flashcardIndex - 1 + cards.size) % cards.size
+                    flashcardRevealed = false
+                    populate()
+                }
+                primary.text = "Next card"
+                primary.setOnClickListener {
+                    flashcardIndex = (flashcardIndex + 1) % cards.size
+                    flashcardRevealed = false
+                    populate()
+                }
+            }
+            "grammar" -> {
+                val topics = listOf(
+                    "Present Simple" to "Use Present Simple for routines and facts: I study English every day.",
+                    "Past Simple" to "Use Past Simple for completed actions: I visited my friend yesterday.",
+                    "Present Continuous" to "Use am/is/are + verb-ing for actions happening now: She is reading.",
+                    "Present Perfect" to "Use have/has + past participle for relevant past experiences: I have finished."
+                )
+                selectedGrammarTopic = selectedGrammarTopic.coerceIn(0, topics.lastIndex)
+                title.text = "Grammar"
+                subtitle.text = "Short English explanations · starter reference"
+                screenView.findViewById<TextView>(R.id.flowHeroText)?.text = topics[selectedGrammarTopic].second
+                topics.forEachIndexed { index, topic ->
+                    option(topic.first, selected = index == selectedGrammarTopic) {
+                        selectedGrammarTopic = index
+                        populate()
+                    }
+                }
+                primary.text = "Practice with AI Tutor"
+                primary.setOnClickListener { launchSelectedTutor() }
+            }
             "progress" -> {
                 val count = settingsRepository.load().completedLessons
                 option("Lessons completed", "$count") {}
@@ -463,6 +549,9 @@ class LearningFlowFragment : Fragment() {
                 option("Learning language", languageOptions.find { it.first == targetCode }?.second ?: targetCode) { show("target") }
                 option("Native language", languageOptions.find { it.first == nativeCode }?.second ?: nativeCode) { show("native") }
                 option("My level", level) { show("level") }
+                option("Courses · A0–C2", "View course locks") { show("courses") }
+                option("Grammar", "Study grammar rules") { show("grammar") }
+                option("Flashcards", "Review useful English words") { show("flashcards") }
                 option("Achievements", "Your milestones") { show("achievements") }
                 option("Learning history", "Recent activity") { show("history") }
                 option("Settings", "Preferences and account") { show("settings") }

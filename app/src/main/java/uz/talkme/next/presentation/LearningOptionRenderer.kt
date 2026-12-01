@@ -13,6 +13,26 @@ internal class LearningOptionRenderer(
     private val container: LinearLayout
 ) {
     fun clear() = container.removeAllViews()
+
+    /** Accessible locked row with an actual shake animation instead of navigating. */
+    fun addLocked(title: String, description: String, onLocked: () -> Unit) {
+        val item = inflater.inflate(R.layout.item_learning_option, container, false)
+        item.findViewById<TextView>(R.id.optionTitle).text = "🔒  $title"
+        item.findViewById<TextView>(R.id.optionDescription).text = description
+        item.contentDescription = "Locked: $title"
+        item.setOnClickListener {
+            val moves = floatArrayOf(-12f, 12f, -8f, 8f, 0f)
+            val scale = item.resources.displayMetrics.density
+            fun animateMove(i: Int) {
+                if (i == moves.size) { onLocked(); return }
+                item.animate().translationX(moves[i] * scale).setDuration(55L)
+                    .withEndAction { animateMove(i + 1) }.start()
+            }
+            item.animate().cancel()
+            animateMove(0)
+        }
+        container.addView(item)
+    }
     fun add(
         title: String,
         description: String = "",

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/flowScroll" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true" android:background="@color/background">
+<LinearLayout android:id="@+id/flowRoot" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="22dp">
+<TextView android:id="@+id/flowBack" android:layout_width="wrap_content" android:layout_height="48dp" android:gravity="center_vertical" android:text="‹   Back" android:textSize="16sp" android:textColor="@color/text_secondary" android:clickable="true" android:focusable="true"/>
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:paddingTop="22dp" android:text="✎" android:textSize="48sp" android:textColor="@color/accent"/>
+<TextView android:id="@+id/flowEyebrow" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:text="GRAMMAR" android:textSize="12sp" android:textColor="@color/accent"/>
+<TextView android:id="@+id/flowTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Grammar" android:textSize="30sp" android:textStyle="bold" android:textColor="@color/text_primary"/>
+<TextView android:id="@+id/flowSubtitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Understand English grammar" android:textSize="15sp" android:textColor="@color/text_secondary"/>
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:padding="18dp" android:background="@drawable/bg_learning_card" android:orientation="vertical">
+<TextView android:id="@+id/flowHeroText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Choose a topic to see a short explanation" android:textSize="16sp" android:textColor="@color/text_primary"/>
+
+</LinearLayout>
+<LinearLayout android:id="@+id/flowChoices" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:orientation="vertical"/>
+<Button android:id="@+id/flowPrimary" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginTop="20dp" android:background="@drawable/bg_learning_action" android:text="Practice vocabulary" android:textAllCaps="false" android:textColor="@color/accent_text"/>
+<LinearLayout android:id="@+id/flowFooter" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" android:orientation="horizontal"/>
+</LinearLayout></ScrollView>
